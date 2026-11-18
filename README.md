@@ -53,7 +53,9 @@ claude --version
 curl -fsSL https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/main/scripts/install.sh | bash
 ```
 
-새 셸을 열거나 `~/.local/bin`을 `PATH`에 추가한 뒤 실행합니다.
+설치기는 `~/.local/bin`이 이미 `PATH`에 있으면 그 위치를 사용합니다. 그렇지
+않으면 기존 `claude` 명령이 들어 있는 사용자 쓰기 가능 디렉터리를 사용하므로,
+대부분 설치 직후부터 바로 실행할 수 있습니다.
 
 ```bash
 crack --version
