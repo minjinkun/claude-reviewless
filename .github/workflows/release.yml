@@ -1,0 +1,41 @@
+name: Release patch tools
+
+on:
+  push:
+    tags:
+      - "v*-reviewless.*"
+
+permissions: {}
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate
+        run: |
+          node --check patches/patch-native-binary.mjs
+          bash -n scripts/*.sh
+
+      - name: Package patch tools
+        run: |
+          mkdir -p package/claude-reviewless
+          cp -R README.md LICENSE docs patches scripts package/claude-reviewless/
+          tar -C package -czf claude-reviewless-tools.tar.gz claude-reviewless
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            claude-reviewless-tools.tar.gz \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "claude-reviewless $GITHUB_REF_NAME" \
+            --notes "Patch tools for Claude Code 2.1.326. No Anthropic binaries are included."

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check JavaScript syntax
+        run: node --check patches/patch-native-binary.mjs
+
+      - name: Check shell syntax
+        run: bash -n scripts/*.sh
+
+      - name: Confirm binaries are not tracked
+        run: |
+          if git ls-files | grep -E '(^|/)(claude|claude-code-[^/]+)$'; then
+            echo "Claude binaries must not be committed" >&2
+            exit 1
+          fi
+
+      - name: Confirm unsupported ELF fails closed
+        run: |
+          if node patches/patch-native-binary.mjs /bin/true /tmp/not-claude; then
+            echo "patcher unexpectedly accepted /bin/true" >&2
+            exit 1
+          fi
+          test ! -e /tmp/not-claude
