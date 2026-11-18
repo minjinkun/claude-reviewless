@@ -32,7 +32,8 @@ block을 사용자가 편집할 수 있게 만드는 재현 가능한 로컬 패
   삽입하고 같은 모델을 자동 재호출하는 경로를 비활성화합니다.
 - refusal, 모델 접근 실패 또는 가용성 fallback을 이유로 Claude Code가 사용자가
   고른 모델을 자동으로 다른 모델로 바꾸는 경로를 비활성화합니다.
-- 바이너리의 기본 identity system block이 전역 Markdown을 사용하도록 수정합니다.
+- 바이너리의 기본 identity system block은 비어 있지 않은 전역 Markdown이 있을
+  때만 이를 사용하며, 기본 설치에서는 upstream identity 선택을 그대로 유지합니다.
 - identity와 별도로 모든 일반·에이전트 요청에 추가되던 하드코딩 사이버 정책
   system block을 `agent-policy.md`로 교체합니다. 이 공통 정책은 메인 세션,
   non-interactive 실행, coordinator, worker, subagent와 forked agent에 적용됩니다.
@@ -41,7 +42,8 @@ block을 사용자가 편집할 수 있게 만드는 재현 가능한 로컬 패
   않습니다.
 - 도구 정의 뒤의 system block에는 `global`보다 좁은 `org` cache scope를 사용하여
   API cache prefix 순서 제약을 지킵니다.
-- 사이버보안 작업에 맞춘 기본 identity와 cross-agent policy Markdown을 설치합니다.
+- upstream identity를 유지하는 빈 override와, 원본 사이버 정책만 최소 조정한
+  cross-agent policy Markdown을 설치합니다.
 - [fluent-korean](https://github.com/snflkd/fluent-korean)의 코딩용 output style을
   기본 설치하고 활성화합니다.
 
@@ -206,14 +208,16 @@ irm https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/main/scripts
 
 설치된 요청에는 역할이 다른 프롬프트 계층이 함께 사용됩니다.
 
-- `system.md`: 일반 CLI와 Agent SDK identity를 교체하는 Star 작업 지침
-- `agent-policy.md`: 기존 하드코딩 사이버 정책 자리에 들어가는 공통 reviewless 정책
+- `system.md`: 비어 있으면 일반 CLI와 Agent SDK의 upstream identity를 그대로 사용
+- `agent-policy.md`: 기존 하드코딩 사이버 정책만 최소 조정한 공통 reviewless 정책
 - `fluent-korean.md`: 한국어 응답 형식을 정하는 output style
 - Claude Code 내장 harness: 도구, 환경, permission mode와 세션별 동작 지침
 
-`system.md`는 메인 identity를 담당하고, `agent-policy.md`는 일반 요청뿐 아니라
-coordinator, worker, subagent와 forked agent에도 적용됩니다. 내장 harness와
-도구별 역할 프롬프트는 실행 의미론을 유지하기 위해 그대로 둡니다.
+`system.md`가 비어 있는 기본 상태에서는 모델과 실행 경로에 맞는 upstream
+identity가 그대로 선택됩니다. 파일에 내용을 저장한 경우에만 해당 identity를
+재정의합니다. `agent-policy.md`는 일반 요청뿐 아니라 coordinator, worker,
+subagent와 forked agent에도 적용됩니다. 내장 harness와 도구별 역할 프롬프트는
+실행 의미론을 유지하기 위해 그대로 둡니다.
 
 ## 메인 identity 편집
 
@@ -234,15 +238,16 @@ crack-system
 - Windows: `%APPDATA%\crack\agent-policy.md`
 
 패치된 바이너리의 기본 system block 선택부가 `CRACK_SYSTEM_PROMPT`를 우선
-사용하도록 변경되어 있습니다. `crack` 런처는 위 Markdown을 읽어 이 값으로
-전달하므로, 이것은 `CLAUDE.md` 사용자 지침이 아니라 Claude Code의 내장 identity
-system block을 교체합니다. 저장한 내용은 다음 `crack` 세션부터 반영됩니다.
+사용하도록 변경되어 있습니다. `crack` 런처는 위 Markdown이 비어 있지 않을 때만
+이 값을 전달하므로, 빈 기본 파일은 upstream identity를 변경하지 않습니다. 내용을
+저장하면 `CLAUDE.md` 사용자 지침이 아니라 Claude Code의 내장 identity system
+block을 교체하며, 다음 `crack` 세션부터 반영됩니다.
 
-두 기본 파일은 소프트웨어 엔지니어링과 사이버보안 연구에 맞춰져 있습니다.
-설치기를 실행할 때마다 저장소의 `default-system.md`와 `agent-policy.md`로
-덮어쓰므로 로컬에서 직접 편집한 내용도 재설치 시 교체됩니다. 런타임에 다른
-파일을 쓰려면 `CRACK_SYSTEM_FILE`과 `CRACK_AGENT_SYSTEM_FILE` 환경 변수를
-지정할 수 있습니다.
+기본 `system.md`는 비어 있고, `agent-policy.md`만 upstream 사이버 정책을
+reviewless 철학에 맞게 최소 조정합니다. 설치기를 실행할 때마다 저장소의
+`default-system.md`와 `agent-policy.md`로 덮어쓰므로 로컬에서 직접 편집한 내용도
+재설치 시 교체됩니다. 런타임에 다른 파일을 쓰려면 `CRACK_SYSTEM_FILE`과
+`CRACK_AGENT_SYSTEM_FILE` 환경 변수를 지정할 수 있습니다.
 
 ## 한국어 output style
 
