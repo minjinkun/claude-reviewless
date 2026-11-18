@@ -42,6 +42,16 @@ Linux x86-64 ELF 바이너리에만 대응합니다.
 - Linux x86-64
 - Node.js 18 이상
 
+Claude Code가 아직 없다면 버전을 고정해 설치합니다. `sudo`는 사용하지
+마세요.
+
+```bash
+npm install -g @anthropic-ai/claude-code@2.1.326
+claude --version
+```
+
+`2.1.326 (Claude Code)`가 출력되는지 확인한 다음 아래 패처를 실행합니다.
+
 설치 스크립트는 공식 로컬 바이너리를 찾아 별도 패치본을 만듭니다.
 
 ```bash
