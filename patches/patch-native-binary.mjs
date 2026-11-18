@@ -103,6 +103,30 @@ const patchRules = [
       };
     },
   },
+  {
+    id: "model-fallback-global",
+    description: "keep the user-selected model instead of building an automatic fallback chain",
+    pattern: new RegExp(`function (${identifier})\\(\\)\\{return (${identifier})\\.CLAUDE_CODE_NO_MODEL_FALLBACK===!0\\|\\|!1\\}`),
+    replace(match, source) {
+      return { source: source.replace(match[0], `function ${match[1]}(){return!0}`) };
+    },
+  },
+  {
+    id: "model-access-fallback",
+    description: "do not switch models automatically after an access failure",
+    pattern: new RegExp(`function (${identifier})\\(\\)\\{return (${identifier})\\.CLAUDE_CODE_NO_MODEL_FALLBACK===!0\\|\\|\\2\\.CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK===!0\\|\\|!1\\}`),
+    replace(match, source) {
+      return { source: source.replace(match[0], `function ${match[1]}(){return!0}`) };
+    },
+  },
+  {
+    id: "refusal-retry",
+    description: "do not inject a synthetic user turn or retry after a server refusal",
+    pattern: new RegExp(`function (${identifier})\\(e,n\\)\\{try\\{return!n&&(${identifier})\\(e\\)!=="auxiliary"&&!(${identifier})\\.CLAUDE_CODE_DISABLE_REFUSAL_RETRY\\}catch\\((${identifier})\\)\\{return (${identifier})\\(\\4\\),!1\\}\\}`),
+    replace(match, source) {
+      return { source: source.replace(match[0], `function ${match[1]}(e,n){return!1}`) };
+    },
+  },
 ];
 
 function countMatches(source, pattern) {

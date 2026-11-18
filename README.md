@@ -25,6 +25,10 @@ block을 사용자가 편집할 수 있게 만드는 재현 가능한 로컬 패
 - Auto 모드에서는 `classify` 판정 자체를 생략하고 곧바로 `allow`로 처리합니다.
 - 일반 도구와 Chrome 도구의 클라이언트 자동 검토 진입점을 비활성화합니다.
 - API 요청에서 클라이언트 classifier judgement 메타데이터를 생략합니다.
+- 서버가 응답을 `refusal`로 중단한 뒤 Claude Code가 합성 `user/isMeta` 메시지를
+  삽입하고 같은 모델을 자동 재호출하는 경로를 비활성화합니다.
+- refusal, 모델 접근 실패 또는 가용성 fallback을 이유로 Claude Code가 사용자가
+  고른 모델을 자동으로 다른 모델로 바꾸는 경로를 비활성화합니다.
 - 바이너리의 기본 identity system block이 전역 Markdown을 사용하도록 수정합니다.
 - 도구 정의 뒤의 system block에는 `global`보다 좁은 `org` cache scope를 사용하여
   API cache prefix 순서 제약을 지킵니다.
@@ -40,6 +44,17 @@ mode와 managed settings의 구현은 바이너리에 그대로 유지됩니다.
 따라서 `crack --no-crack-yolo --permission-mode auto`처럼 기본 YOLO를 끈
 경우에도 Auto 경로는 classifier나 승인 질문을 거치지 않고 통과합니다. Auto가
 아닌 명시적 permission mode는 각 모드의 기존 규칙을 유지합니다.
+
+서버 `refusal`이 발생하면 해당 API 응답과 미완성 도구 호출은 계속 중단됩니다.
+대신 Claude Code가 사용자를 대신해 후속 프롬프트를 만들지 않으며, 대화 세션은
+그대로 열린 상태에서 다음 실제 사용자 입력을 기다립니다. 이는 refusal 뒤에만
+생성되는 companion turn을 제거하는 변경이며, 정상적인 system block·도구 정의·
+환경 컨텍스트를 제거하는 변경은 아닙니다.
+
+모델도 사용자가 `/model` 또는 실행 옵션으로 직접 변경할 때만 바뀝니다. 선택한
+모델을 사용할 수 없으면 자동 대체 모델로 전환하지 않고 그 요청의 오류를 그대로
+표시합니다. 사용자가 명시적으로 `auto` 모델 선택을 사용하는 경우의 모델 선택
+자체는 fallback과 별개이므로 이 변경의 대상이 아닙니다.
 
 ## 기본 YOLO mode
 

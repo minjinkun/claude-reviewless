@@ -32,6 +32,14 @@ jobs:
             "hello"
           test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --permission-mode plan hello)" = \
             "--permission-mode plan hello"
+          CRACK_BINARY=/usr/bin/env CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo | \
+            grep -qx 'CLAUDE_CODE_DISABLE_REFUSAL_RETRY=1'
+          CRACK_BINARY=/usr/bin/env CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo | \
+            grep -qx 'CLAUDE_CODE_NO_MODEL_FALLBACK=1'
+          CRACK_BINARY=/usr/bin/env CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo | \
+            grep -qx 'CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1'
+          CRACK_BINARY=/usr/bin/env CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo | \
+            grep -qx 'CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1'
 
       - name: Confirm binaries are not tracked
         run: |

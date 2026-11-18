@@ -28,6 +28,10 @@ minified 함수명과 청크 파일명은 운영체제와 릴리스마다 달라
 7. 기본 identity system block이 `CRACK_SYSTEM_PROMPT`를 우선 사용하게 합니다.
 8. 도구 정의 뒤에 배치되는 system cache scope를 `global`에서 `org`로 낮춰 API의
    cache prefix 순서 제약을 만족시킵니다.
+9. 서버 refusal 뒤의 합성 `user/isMeta` companion turn과 동일 모델 자동 재호출을
+   비활성화하고, 다음 실제 사용자 입력까지 현재 세션을 유지합니다.
+10. refusal·접근 실패·가용성 오류 뒤의 자동 모델 fallback chain을 비활성화하여
+    사용자가 명시적으로 선택한 모델을 유지합니다.
 
 변경된 모듈의 bytecode, sourcemap, module info, source hash를 무효화하여 Bun이
 수정된 원문을 다시 컴파일하게 합니다. 패치 결과가 원래 모듈 슬롯보다 작거나 같은

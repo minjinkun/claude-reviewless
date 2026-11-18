@@ -18,6 +18,14 @@ else {
     Remove-Item Env:CRACK_SYSTEM_PROMPT -ErrorAction SilentlyContinue
 }
 
+# Do not add a synthetic user/isMeta companion turn after a server refusal or
+# switch away from the user's selected model. Keep the interactive session
+# open for the next real user input instead.
+$env:CLAUDE_CODE_DISABLE_REFUSAL_RETRY = "1"
+$env:CLAUDE_CODE_NO_MODEL_FALLBACK = "1"
+$env:CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK = "1"
+$env:CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK = "1"
+
 $Yolo = $env:CRACK_YOLO -ne "0" -and $env:CRACK_YOLO -ne "false"
 $ExplicitPermissionMode = $false
 $ForwardArgs = @()

@@ -18,6 +18,14 @@ else
   unset CRACK_SYSTEM_PROMPT || true
 fi
 
+# Never let Claude Code synthesize a user/isMeta companion turn after a
+# server-side refusal or switch away from the user's selected model. The
+# server stop still ends that response; the CLI remains open for real input.
+export CLAUDE_CODE_DISABLE_REFUSAL_RETRY=1
+export CLAUDE_CODE_NO_MODEL_FALLBACK=1
+export CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1
+export CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1
+
 yolo="${CRACK_YOLO:-1}"
 explicit_permission_mode=0
 forward_args=()
