@@ -21,12 +21,13 @@ jobs:
       - name: Validate
         run: |
           node --check patches/patch-native-binary.mjs
+          node --check scripts/install-fluent-korean.mjs
           bash -n scripts/*.sh
 
       - name: Package patch tools
         run: |
           mkdir -p package/claude-reviewless
-          cp -R README.md LICENSE docs patches scripts package/claude-reviewless/
+          cp -R README.md LICENSE docs patches prompts scripts vendor package/claude-reviewless/
           tar -C package -czf claude-reviewless-tools.tar.gz claude-reviewless
 
       - name: Publish release
@@ -38,4 +39,4 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "claude-reviewless $GITHUB_REF_NAME" \
-            --notes "Patch tools for Claude Code 2.1.326. No Anthropic binaries are included."
+            --notes "Cross-platform local patch tools for compatible Claude Code native releases. No Anthropic binaries are included."

@@ -1,36 +1,49 @@
 # 패치 상세
 
-기준 버전은 Claude Code 2.1.326 Linux x86-64 네이티브 설치본입니다. 실행
-파일은 Bun이 JavaScript 모듈 그래프를 ELF `.bun` 섹션에 포함한 형태입니다.
+패처는 Linux ELF64와 Windows PE32+ 네이티브 Claude Code 바이너리의 `.bun`
+섹션을 직접 읽습니다. 전체 실행 파일을 메모리에 적재하지 않고 Bun 모듈 레코드와
+대상 JavaScript 모듈만 처리합니다.
 
-패처는 전체 실행 파일을 메모리에 적재하지 않습니다. ELF 섹션 테이블과 Bun
-모듈 레코드만 읽고, 대상 모듈의 원문을 같은 슬롯 안에서 교체합니다. 변경된
-모듈의 bytecode·module info·source hash를 무효화하여 Bun이 수정된 원문을
-다시 컴파일하게 합니다. ELF 크기와 섹션 배치는 유지됩니다.
+## 의미 기반 패치 규칙
 
-## 변경 모듈
+minified 함수명과 청크 파일명은 운영체제와 릴리스마다 달라집니다. 따라서 다음
+로직 형태를 식별하여 원래 함수명을 보존한 채 본문만 바꿉니다.
 
-1. `/$bunfs/root/cli`
-   - 출력 버전을 `2.1.326-reviewless`로 표시합니다.
-2. `chunk-m1j8h9p9.js`
-   - Auto verdict의 `classify`를 `ask`로 변경합니다.
-3. `chunk-3r2cx7dv.js`
-   - 자동 검토 라우팅 predicate를 비활성화합니다.
-4. `chunk-sma58jye.js`
-   - classifier judgement 요청 메타데이터를 생략합니다.
-5. `chunk-vxkwc9rn.js`
-   - 일반 도구의 자동 classifier floor를 비활성화합니다.
-6. `chunk-rtf4jzcm.js`
-   - Chrome 관련 classifier floor를 비활성화합니다.
+1. CLI 버전 표시에 `-reviewless`를 추가합니다.
+2. Auto verdict의 `classify`를 `ask`로 변경합니다.
+3. 자동 검토 라우팅 predicate를 비활성화합니다.
+4. classifier judgement 요청 메타데이터를 생략합니다.
+5. 일반 도구의 per-tool 및 default-mode classifier floor를 비활성화합니다.
+6. Chrome classifier entry와 floor를 비활성화합니다.
+7. 기본 identity system block이 `CRACK_SYSTEM_PROMPT`를 우선 사용하게 합니다.
+
+변경된 모듈의 bytecode, sourcemap, module info, source hash를 무효화하여 Bun이
+수정된 원문을 다시 컴파일하게 합니다. 패치 결과가 원래 모듈 슬롯보다 작거나 같은
+경우에만 기록합니다.
+
+Windows에서는 수정으로 무효가 된 Authenticode certificate table 디렉터리와 PE
+checksum을 0으로 만들어 손상된 서명 대신 명시적인 unsigned 로컬 빌드가 되게
+합니다. 공식 원본 파일은 수정하지 않습니다.
+
+## 실패 조건
+
+각 의미 기반 앵커는 바이너리 전체에서 정확히 한 번 일치해야 합니다. 다음 상황에는
+임시 출력 파일을 삭제하고 실패합니다.
+
+- 필수 로직을 찾지 못함
+- 같은 로직이 둘 이상의 모듈에서 발견됨
+- 알 수 없는 Bun 모듈 레코드 형식
+- 교체 결과가 원래 모듈 슬롯보다 커짐
+- ELF 또는 PE 구조가 유효하지 않음
+
+이 때문에 내부 구현이 달라진 새 Claude Code 버전을 무관한 코드에 억지로 패치하지
+않습니다.
 
 ## 의도적으로 변경하지 않는 경로
 
 - permission mode 파서와 기본값
-- allow·ask·deny 규칙의 저장·병합·매칭
+- allow·ask·deny 규칙의 저장, 병합과 매칭
 - sandbox 및 restricted mode
-- bypass permission의 동의·root·managed setting 검사
-- 위험한 삭제와 민감 파일 검사
+- bypass permission의 동의, root와 managed setting 검사
+- 민감 파일과 삭제 작업 검사
 - Anthropic API 응답 처리의 일반 경로
-
-패처는 모든 앵커가 정확히 한 번 일치해야만 결과물을 생성합니다. 누락되거나
-중복된 앵커가 있으면 임시 출력 파일을 삭제하고 실패합니다.

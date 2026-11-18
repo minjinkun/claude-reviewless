@@ -5,91 +5,98 @@ import path from "node:path";
 
 const [input, output] = process.argv.slice(2);
 if (!input || !output) {
-  console.error("usage: build-reviewless-binary.mjs <original-claude-elf> <output-elf>");
+  console.error("usage: patch-native-binary.mjs <original-claude-binary> <output-binary>");
   process.exit(2);
 }
 if (path.resolve(input) === path.resolve(output)) throw new Error("refusing to overwrite the original binary");
 
-function expectReplace(source, before, after, label) {
-  const at = source.indexOf(before);
-  if (at === -1) throw new Error(`${label}: anchor not found`);
-  if (source.indexOf(before, at + before.length) !== -1) throw new Error(`${label}: anchor is not unique`);
-  return source.slice(0, at) + after + source.slice(at + before.length);
+const identifier = String.raw`[A-Za-z_$][\w$]*`;
+const patchRules = [
+  {
+    id: "version-marker",
+    description: "mark the local build and preserve the source version",
+    testName: (name) => name.endsWith("/cli"),
+    pattern: /^\/\/ @bun @bytecode\n\/\/ \(c\) Anthropic PBC\.[^\n]*\n\n\/\/ Version: ([0-9]+\.[0-9]+\.[0-9]+(?:[-+][^\s]+)?)\n/,
+    replace(match, source) {
+      const version = match[1];
+      return {
+        source: source.replace(match[0], `// Claude Code ${version} reviewless local build\n`),
+        version,
+      };
+    },
+  },
+  {
+    id: "system-prompt-hook",
+    description: "replace the built-in identity system block from crack's global Markdown",
+    pattern: new RegExp(`var (${identifier})="You are Claude Code, Anthropic's official CLI for Claude\\.",(${identifier})="You are Claude Code, Anthropic's official CLI for Claude, running within the Claude Agent SDK\\.",(${identifier})="You are a Claude agent, built on Anthropic's Claude Agent SDK\\."`),
+    replace(match, source) {
+      if (source.includes("__crackSystemPrompt")) throw new Error("system prompt hook name is not unique");
+      const replacement = `var __crackSystemPrompt=process.env.CRACK_SYSTEM_PROMPT,${match[1]}=__crackSystemPrompt||"You are Claude Code, Anthropic's official CLI for Claude.",${match[2]}=__crackSystemPrompt||"You are Claude Code, Anthropic's official CLI for Claude, running within the Claude Agent SDK.",${match[3]}=__crackSystemPrompt||"You are a Claude agent, built on Anthropic's Claude Agent SDK."`;
+      let patched = source.replace(match[0], replacement);
+      patched = patched.replace(
+        /^\/\/ @bun @bytecode\n\/\/ \(c\) Anthropic PBC\.[^\n]*\n\n\/\/ Version: [^\n]+\n/,
+        "// crack system-prompt hook\n",
+      );
+      return { source: patched };
+    },
+  },
+  {
+    id: "permission-verdict",
+    description: "Auto falls back to the normal approval path",
+    pattern: new RegExp(`function (${identifier})\\(e,n\\)\\{if\\(e==="auto"\\)return"classify";if\\(e==="bypassPermissions"\\|\\|(${identifier})\\(e,n\\)\\)return"allow";if\\(e==="dontAsk"\\)return"deny";return"ask"\\}`),
+    replace(match, source) {
+      return {
+        source: source.replace(match[0], `function ${match[1]}(e,n){if(e==="auto")return"ask";if(e==="bypassPermissions"||${match[2]}(e,n))return"allow";if(e==="dontAsk")return"deny";return"ask"}`),
+      };
+    },
+  },
+  {
+    id: "classifier-routing",
+    description: "no mode is handled by the automatic reviewer",
+    pattern: new RegExp(`function (${identifier})\\(e,n=!1\\)\\{return e==="auto"\\|\\|e==="plan"&&!n&&${identifier}\\(\\)\\}`),
+    replace(match, source) {
+      return { source: source.replace(match[0], `function ${match[1]}(e,n=!1){return!1}`) };
+    },
+  },
+  {
+    id: "request-metadata",
+    description: "do not request or advertise classifier judgement",
+    pattern: new RegExp(`function (${identifier})\\(e\\)\\{if\\(e\\.classifierJudgesServedCall===!0\\)[\\s\\S]*?\\}function (${identifier})\\(e\\)\\{`),
+    replace(match, source) {
+      return { source: source.replace(match[0], `function ${match[1]}(e){return[]}function ${match[2]}(e){`) };
+    },
+  },
+  {
+    id: "per-tool-floor",
+    description: "disable per-tool automatic review",
+    pattern: new RegExp(`function (${identifier})\\(e,n\\)\\{return ${identifier}\\(e,n\\)&&n\\.canAutoClassifierRun===!0\\}`),
+    replace(match, source) {
+      return { source: source.replace(match[0], `function ${match[1]}(e,n){return!1}`) };
+    },
+  },
+  {
+    id: "default-mode-floor",
+    description: "disable default-mode automatic review",
+    pattern: new RegExp(`function (${identifier})\\(e\\)\\{return\\(e\\.mode==="default"\\|\\|e\\.mode==="acceptEdits"\\)&&e\\.servedCall!==!0&&e\\.canAutoClassifierRun===!0&&${identifier}\\(\\)&&${identifier}\\(\\)\\}`),
+    replace(match, source) {
+      return { source: source.replace(match[0], `function ${match[1]}(e){return!1}`) };
+    },
+  },
+  {
+    id: "chrome-classifier",
+    description: "disable Chrome automatic-review entry and floor",
+    pattern: new RegExp(`function (${identifier})\\(e,n\\)\\{return!(${identifier})\\(e,n\\)&&n\\.chromeClassifierFloorEnabled===!0&&n\\.canAutoClassifierRun===!0\\}function (${identifier})\\(e\\)\\{return ${identifier}\\(e\\.mode\\)&&e\\.servedCall!==!0&&e\\.chromeClassifierFloorEnabled===!0&&e\\.canAutoClassifierRun===!0&&![\\s\\S]*?\\}function (${identifier})\\(e,n\\)\\{`),
+    replace(match, source) {
+      return {
+        source: source.replace(match[0], `function ${match[1]}(e,n){return!1}function ${match[3]}(e){return!1}function ${match[4]}(e,n){`),
+      };
+    },
+  },
+];
+
+function countMatches(source, pattern) {
+  return [...source.matchAll(new RegExp(pattern.source, `${pattern.flags}g`))].length;
 }
-
-function replaceBetween(source, start, end, replacement, label) {
-  const a = source.indexOf(start);
-  if (a === -1) throw new Error(`${label}: start anchor not found`);
-  const b = source.indexOf(end, a + start.length);
-  if (b === -1) throw new Error(`${label}: end anchor not found`);
-  return source.slice(0, a) + replacement + source.slice(b);
-}
-
-const transforms = new Map([
-  ["/$bunfs/root/cli", (source) => {
-    source = source.replace(
-      /^\/\/ @bun @bytecode\n\/\/ \(c\) Anthropic PBC\.[^\n]*\n\n\/\/ Version: 2\.1\.326\n/,
-      "// Claude Code 2.1.326 reviewless local build\n",
-    );
-    return source.replaceAll('VERSION:"2.1.326"', 'VERSION:"2.1.326-reviewless"');
-  }],
-
-  ["/$bunfs/root/chunk-m1j8h9p9.js", (source) => expectReplace(
-    source,
-    'function Xxn(e,n){if(e==="auto")return"classify";if(e==="bypassPermissions"||IU(e,n))return"allow";if(e==="dontAsk")return"deny";return"ask"}',
-    'function Xxn(e,n){if(e==="auto")return"ask";if(e==="bypassPermissions"||IU(e,n))return"allow";if(e==="dontAsk")return"deny";return"ask"}',
-    "permission verdict: Auto falls back to the normal approval path",
-  )],
-
-  ["/$bunfs/root/chunk-3r2cx7dv.js", (source) => expectReplace(
-    source,
-    'function Eo(e,n=!1){return e==="auto"||e==="plan"&&!n&&ru()}',
-    "function Eo(e,n=!1){return!1}",
-    "classifier routing: no mode is handled by the automatic reviewer",
-  )],
-
-  ["/$bunfs/root/chunk-sma58jye.js", (source) => replaceBetween(
-    source,
-    "function nv(e){",
-    "function rv(e){",
-    "function nv(e){return[]}",
-    "request metadata: do not request or advertise classifier judgement",
-  )],
-
-  ["/$bunfs/root/chunk-vxkwc9rn.js", (source) => {
-    source = expectReplace(
-      source,
-      "function kut(e,n){return _ut(e,n)&&n.canAutoClassifierRun===!0}",
-      "function kut(e,n){return!1}",
-      "classifier floor: disable per-tool automatic review",
-    );
-    source = expectReplace(
-      source,
-      'function HLs(e){return(e.mode==="default"||e.mode==="acceptEdits")&&e.servedCall!==!0&&e.canAutoClassifierRun===!0&&LLs()&&Cqt()}',
-      "function HLs(e){return!1}",
-      "classifier floor: disable default-mode automatic review",
-    );
-    return source;
-  }],
-
-  ["/$bunfs/root/chunk-rtf4jzcm.js", (source) => {
-    source = replaceBetween(
-      source,
-      "function sc(e,n){",
-      "function Ku(e){",
-      "function sc(e,n){return!1}",
-      "Chrome classifier: disable automatic review entry",
-    );
-    source = replaceBetween(
-      source,
-      "function Ku(e){",
-      "function ds(e,n){",
-      "function Ku(e){return!1}",
-      "Chrome classifier: disable classifier floor",
-    );
-    return source;
-  }],
-]);
 
 function readAt(fd, position, length) {
   const out = Buffer.alloc(length);
@@ -103,11 +110,9 @@ function writeAt(fd, position, data) {
   if (wrote !== data.length) throw new Error(`short write at ${position}: ${wrote}/${data.length}`);
 }
 
-function findBunSection(fd) {
+function findElfBunSection(fd) {
   const eh = readAt(fd, 0, 64);
-  if (!eh.subarray(0, 4).equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46])) || eh[4] !== 2 || eh[5] !== 1) {
-    throw new Error("expected ELF64 little-endian executable");
-  }
+  if (eh[4] !== 2 || eh[5] !== 1) throw new Error("expected ELF64 little-endian executable");
   const shoff = Number(eh.readBigUInt64LE(40));
   const shentsize = eh.readUInt16LE(58);
   const shnum = eh.readUInt16LE(60);
@@ -120,10 +125,97 @@ function findBunSection(fd) {
     const nameAt = sh.readUInt32LE(0);
     const nameEnd = names.indexOf(0, nameAt);
     if (names.subarray(nameAt, nameEnd).toString("utf8") === ".bun") {
-      return { offset: Number(sh.readBigUInt64LE(24)), size: Number(sh.readBigUInt64LE(32)) };
+      return {
+        format: "elf64",
+        offset: Number(sh.readBigUInt64LE(24)),
+        size: Number(sh.readBigUInt64LE(32)),
+      };
     }
   }
   throw new Error(".bun section not found");
+}
+
+function findPeBunSection(fd) {
+  const dos = readAt(fd, 0, 64);
+  const peAt = dos.readUInt32LE(0x3c);
+  const pe = readAt(fd, peAt, 24);
+  if (!pe.subarray(0, 4).equals(Buffer.from("PE\0\0", "binary"))) {
+    throw new Error("invalid PE signature");
+  }
+
+  const sectionCount = pe.readUInt16LE(6);
+  const optionalSize = pe.readUInt16LE(20);
+  const optionalAt = peAt + 24;
+  const optional = readAt(fd, optionalAt, optionalSize);
+  const optionalMagic = optional.readUInt16LE(0);
+  const dataDirectoriesAt = optionalMagic === 0x20b ? 112 : optionalMagic === 0x10b ? 96 : -1;
+  if (dataDirectoriesAt < 0) throw new Error(`unsupported PE optional-header magic: 0x${optionalMagic.toString(16)}`);
+  if (optionalSize < dataDirectoriesAt + 40) throw new Error("truncated PE data-directory table");
+
+  const sectionTableAt = optionalAt + optionalSize;
+  const sectionTable = readAt(fd, sectionTableAt, sectionCount * 40);
+  for (let index = 0; index < sectionCount; index++) {
+    const section = sectionTable.subarray(index * 40, (index + 1) * 40);
+    const zero = section.indexOf(0, 0);
+    const name = section.subarray(0, zero === -1 || zero > 8 ? 8 : zero).toString("ascii");
+    if (name === ".bun") {
+      return {
+        format: optionalMagic === 0x20b ? "pe32+" : "pe32",
+        offset: section.readUInt32LE(20),
+        size: section.readUInt32LE(16),
+        checksumAt: optionalAt + 64,
+        securityDirectoryAt: optionalAt + dataDirectoriesAt + 4 * 8,
+      };
+    }
+  }
+  throw new Error(".bun section not found");
+}
+
+function findBunSection(fd) {
+  const magic = readAt(fd, 0, 4);
+  if (magic.equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46]))) return findElfBunSection(fd);
+  if (magic.subarray(0, 2).equals(Buffer.from("MZ", "ascii"))) return findPeBunSection(fd);
+  throw new Error("expected an ELF or PE executable");
+}
+
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+
+function detectModuleRecordSize(fd, base, payloadLength, moduleTableAt, modulesLength) {
+  const candidates = [52, 36];
+  for (const recordSize of candidates) {
+    if (modulesLength === 0 || modulesLength % recordSize !== 0) continue;
+    const table = readAt(fd, moduleTableAt, modulesLength);
+    let valid = true;
+    try {
+      for (let at = 0; at < table.length; at += recordSize) {
+        const rec = table.subarray(at, at + recordSize);
+        for (let pairAt = 0; pairAt < recordSize - 4; pairAt += 8) {
+          const offset = rec.readUInt32LE(pairAt);
+          const length = rec.readUInt32LE(pairAt + 4);
+          if (offset > payloadLength || length > payloadLength - offset) {
+            valid = false;
+            break;
+          }
+        }
+        if (!valid) break;
+        const nameLength = rec.readUInt32LE(4);
+        if (nameLength === 0) {
+          valid = false;
+          break;
+        }
+        const name = readAt(fd, base + rec.readUInt32LE(0), nameLength);
+        utf8.decode(name);
+        if (name.includes(0)) {
+          valid = false;
+          break;
+        }
+      }
+    } catch {
+      valid = false;
+    }
+    if (valid) return recordSize;
+  }
+  throw new Error("unexpected Bun module record layout");
 }
 
 fs.copyFileSync(input, output);
@@ -131,8 +223,19 @@ fs.chmodSync(output, fs.statSync(input).mode);
 
 const fd = fs.openSync(output, "r+");
 const manifest = [];
+const ruleHits = new Map();
+let sourceVersion;
+let executableFormat;
+let bunModuleRecordSize;
 try {
   const section = findBunSection(fd);
+  if (section.securityDirectoryAt !== undefined) {
+    // Editing any byte invalidates Authenticode. Clear the certificate-table
+    // directory and PE checksum so Windows reports an intentionally unsigned
+    // local build instead of a corrupt signed executable.
+    writeAt(fd, section.securityDirectoryAt, Buffer.alloc(8));
+    writeAt(fd, section.checksumAt, Buffer.alloc(4));
+  }
   const payloadLength = Number(readAt(fd, section.offset, 8).readBigUInt64LE(0));
   if (payloadLength + 8 > section.size) throw new Error("invalid .bun length header");
   const base = section.offset + 8;
@@ -144,11 +247,9 @@ try {
   const modulesOffset = offsets.readUInt32LE(8);
   const modulesLength = offsets.readUInt32LE(12);
   const flags = offsets.readUInt32LE(28);
-  const recordSize = 52;
-  if (modulesLength % recordSize) throw new Error("unexpected Bun module record layout");
   const moduleTableAt = base + modulesOffset;
+  const recordSize = detectModuleRecordSize(fd, base, payloadLength, moduleTableAt, modulesLength);
   const table = readAt(fd, moduleTableAt, modulesLength);
-  const seen = new Set();
 
   for (let index = 0; index < modulesLength / recordSize; index++) {
     const recordAt = index * recordSize;
@@ -158,11 +259,36 @@ try {
     const contentsOffset = rec.readUInt32LE(8);
     const contentsLength = rec.readUInt32LE(12);
     const name = readAt(fd, base + nameOffset, nameLength).toString("utf8");
-    const transform = transforms.get(name);
-    if (!transform) continue;
-    seen.add(name);
+    if (!(name.endsWith(".js") || name.endsWith("/cli"))) continue;
+
     const original = readAt(fd, base + contentsOffset, contentsLength).toString("utf8");
-    const patchedBytes = Buffer.from(transform(original), "utf8");
+    let patched = original;
+    const appliedRules = [];
+    for (const rule of patchRules) {
+      if (rule.testName && !rule.testName(name)) continue;
+      const count = countMatches(patched, rule.pattern);
+      if (count > 1) throw new Error(`${rule.id}: anchor is not unique inside ${name}`);
+      if (count === 0) continue;
+      if (ruleHits.has(rule.id)) {
+        throw new Error(`${rule.id}: anchor found in both ${ruleHits.get(rule.id)} and ${name}`);
+      }
+      const match = patched.match(rule.pattern);
+      const result = rule.replace(match, patched);
+      patched = result.source;
+      if (result.version !== undefined) sourceVersion = result.version;
+      ruleHits.set(rule.id, name);
+      appliedRules.push(rule.id);
+    }
+    if (appliedRules.length === 0) continue;
+    if (sourceVersion !== undefined &&
+        (appliedRules.includes("version-marker") || appliedRules.includes("request-metadata"))) {
+      patched = patched.replaceAll(
+        `VERSION:"${sourceVersion}"`,
+        `VERSION:"${sourceVersion}-reviewless"`,
+      );
+    }
+
+    const patchedBytes = Buffer.from(patched, "utf8");
     if (patchedBytes.length > contentsLength) {
       throw new Error(`${name}: replacement grew from ${contentsLength} to ${patchedBytes.length} bytes`);
     }
@@ -174,18 +300,27 @@ try {
     const lengthWord = Buffer.alloc(4);
     lengthWord.writeUInt32LE(patchedBytes.length);
     writeAt(fd, fileRecordAt + 12, lengthWord);
-    writeAt(fd, fileRecordAt + 16, Buffer.alloc(32));
-    writeAt(fd, fileRecordAt + 48, Buffer.from([0]));
+    writeAt(fd, fileRecordAt + 16, Buffer.alloc(recordSize - 20));
+    writeAt(fd, fileRecordAt + recordSize - 4, Buffer.from([0]));
     if (flags & 32) writeAt(fd, moduleTableAt + modulesLength + index * 4, Buffer.alloc(4));
-    manifest.push({ index, name, originalBytes: contentsLength, patchedBytes: patchedBytes.length });
+    manifest.push({
+      index,
+      name,
+      rules: appliedRules,
+      originalBytes: contentsLength,
+      patchedBytes: patchedBytes.length,
+    });
   }
 
-  const missing = [...transforms.keys()].filter((name) => !seen.has(name));
-  if (missing.length) throw new Error(`required modules not found: ${missing.join(", ")}`);
+  const missing = patchRules.filter((rule) => !ruleHits.has(rule.id)).map((rule) => rule.id);
+  if (missing.length) throw new Error(`required review logic not found: ${missing.join(", ")}`);
+  if (sourceVersion === undefined) throw new Error("Claude Code version marker was not found");
   const newFlags = Buffer.alloc(4);
   newFlags.writeUInt32LE((flags & ~16) >>> 0);
   writeAt(fd, offsetsAt + 28, newFlags);
   fs.fsyncSync(fd);
+  executableFormat = section.format;
+  bunModuleRecordSize = recordSize;
 } catch (error) {
   fs.closeSync(fd);
   fs.unlinkSync(output);
@@ -193,4 +328,12 @@ try {
 }
 fs.closeSync(fd);
 
-console.log(JSON.stringify({ input, output, patchedModules: manifest }, null, 2));
+console.log(JSON.stringify({
+  input,
+  output,
+  sourceVersion,
+  patchedVersion: `${sourceVersion}-reviewless`,
+  executableFormat,
+  bunModuleRecordSize,
+  patchedModules: manifest,
+}, null, 2));

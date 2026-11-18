@@ -1,22 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version="2.1.326"
 bin_dir="${CLAUDE_REVIEWLESS_BIN_DIR:-${HOME}/.local/bin}"
 libexec_root="${CLAUDE_REVIEWLESS_LIBEXEC_DIR:-${HOME}/.local/libexec}"
-entrypoint="${bin_dir}/claude-reviewless"
-version_dir="${libexec_root}/claude-reviewless-v${version}"
+binary_link="${bin_dir}/.crack-bin"
+binary=""
 
-if [[ -L "${entrypoint}" ]]; then
-  rm -- "${entrypoint}"
+if [[ -L "${binary_link}" ]]; then
+  binary="$(readlink -f -- "${binary_link}")"
 fi
 
-if [[ -f "${version_dir}/claude-reviewless" ]]; then
-  rm -- "${version_dir}/claude-reviewless"
-fi
+for entrypoint in "${bin_dir}/crack" "${bin_dir}/crack-system" "${binary_link}"; do
+  if [[ -f "${entrypoint}" || -L "${entrypoint}" ]]; then
+    rm -- "${entrypoint}"
+  fi
+done
 
-if [[ -d "${version_dir}" ]]; then
-  rmdir -- "${version_dir}" 2>/dev/null || true
-fi
+case "${binary}" in
+  "${libexec_root}"/crack-v*/crack-bin)
+    if [[ -f "${binary}" ]]; then
+      rm -- "${binary}"
+    fi
+    rmdir -- "$(dirname -- "${binary}")" 2>/dev/null || true
+    ;;
+  "") ;;
+  *) echo "preserved unexpected binary target: ${binary}" >&2 ;;
+esac
 
-echo "removed claude-reviewless ${version}"
+echo "removed crack launchers and patched binary"
+echo "Preserved the system prompt and fluent-korean settings."

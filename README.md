@@ -1,111 +1,189 @@
 # claude-reviewless
 
-Claude Code의 클라이언트 자동 검토 경로만 비활성화하고, 기존 사용자
-승인·권한 규칙·샌드박스로 되돌리는 재현 가능한 로컬 패치입니다.
+Claude Code의 클라이언트 자동 검토 경로를 비활성화하고, 실제 내장 system
+block을 사용자가 편집할 수 있게 만드는 재현 가능한 로컬 패치입니다. 패치본은
+`crack`, 시스템 프롬프트 편집기는 `crack-system` 명령으로 실행합니다.
 
-이 프로젝트는 `insane-codex`와 같은 좁은 원칙을 따릅니다. 자동 검토기가
-허용이나 거절을 결정하지 않으며, 승인이 필요한 도구 호출은 Claude Code의
-원래 `ask` 흐름이 처리합니다. `--dangerously-skip-permissions`를 자동으로
-추가하지 않습니다.
+원본 `claude` 명령과 공식 바이너리는 그대로 보존합니다.
 
-## 무엇이 달라지나요?
+## 적용 내용
 
-- Auto 모드의 자동 `classify` 판정을 `ask`로 전환합니다.
-- 클라이언트 자동 검토 활성 여부를 항상 비활성으로 처리합니다.
-- API 요청에 자동 분류기 판단 메타데이터를 첨부하지 않습니다.
-- 일반 도구와 Chrome 관련 자동 분류기 floor 진입점을 비활성화합니다.
+- Auto 모드의 자동 `classify` 판정을 기존 사용자 승인 흐름인 `ask`로 돌립니다.
+- 일반 도구와 Chrome 도구의 클라이언트 자동 검토 진입점을 비활성화합니다.
+- API 요청에서 클라이언트 classifier judgement 메타데이터를 생략합니다.
+- 바이너리의 기본 identity system block이 전역 Markdown을 사용하도록 수정합니다.
+- 사이버보안 작업에 맞춘 기본 system Markdown을 설치합니다.
+- [fluent-korean](https://github.com/snflkd/fluent-korean)의 코딩용 output style을
+  기본 설치하고 활성화합니다.
 
-## 그대로 유지되는 기능
+permission mode, allow·ask·deny 규칙, 사용자 승인 UI, 샌드박스, restricted
+mode와 managed settings는 그대로 유지됩니다. `--dangerously-skip-permissions`를
+자동으로 추가하지 않습니다.
 
-- 사용자가 선택한 permission mode
-- user/project/local/CLI/managed allow·ask·deny 규칙
-- 샌드박스와 restricted mode
-- workspace trust, bypass 동의와 root 정책
-- 위험한 삭제 및 민감 경로 확인
-- 사용자가 지정한 명령행 옵션과 설정
+## 버전 호환 방식
 
-기본 실행은 `mode=default`를 유지하며, `--permission-mode auto`로 시작해도
-`mode=auto` 자체는 유지됩니다. 단, 자동 검토가 필요한 작업은 사용자 승인으로
-돌아갑니다.
+특정 Claude Code 버전이나 minified 함수명에 고정하지 않습니다. ELF/PE의 Bun
+모듈 그래프를 순회하면서 동일한 검토 로직 구조를 의미 기반 앵커로 찾습니다.
+내부 구조가 호환되는 버전에는 자동으로 적용되며, 필수 대상이 없거나 중복되면
+출력 파일을 삭제하고 실패합니다.
 
-## 범위 밖
+현재 실제 검증한 조합은 Claude Code 2.1.326의 Linux x86-64와 Windows x64
+네이티브 바이너리입니다. 새 버전에서 패처가 성공하더라도 `--version`과
+`--help` 검증을 설치 과정에서 다시 수행합니다.
 
-이 패치는 Anthropic 서버의 CVP, 계정 접근 등급, 모델 카탈로그, 서버 측 정책
-집행이나 원격 모델이 생성한 거절을 변경하지 않습니다. Claude Code 2.1.326의
-Linux x86-64 ELF 바이너리에만 대응합니다.
-
-## 설치
+## Linux (Bash)
 
 요구 사항:
 
-- 공식 Claude Code 2.1.326 설치
+- 공식 네이티브 Claude Code
 - Linux x86-64
 - Node.js 18 이상
+- `curl`
 
-Claude Code가 아직 없다면 버전을 고정해 설치합니다. `sudo`는 사용하지
-마세요.
+Claude Code가 없다면 먼저 공식 설치본을 준비합니다.
 
 ```bash
-npm install -g @anthropic-ai/claude-code@2.1.326
+curl -fsSL https://claude.ai/install.sh | bash
 claude --version
 ```
 
-`2.1.326 (Claude Code)`가 출력되는지 확인한 다음 아래 패처를 실행합니다.
-
-설치 스크립트는 공식 로컬 바이너리를 찾아 별도 패치본을 만듭니다.
+그다음 패치본을 설치합니다.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/main/scripts/install.sh | bash
 ```
 
-또는 저장소를 받은 뒤 실행합니다.
+새 셸을 열거나 `~/.local/bin`을 `PATH`에 추가한 뒤 실행합니다.
+
+```bash
+crack --version
+crack
+```
+
+원본은 계속 `claude`, 패치본은 `crack`입니다.
+
+저장소에서 직접 설치하려면 다음 명령을 사용합니다.
 
 ```bash
 git clone https://github.com/V4nity-dydx/claude-reviewless.git
 cd claude-reviewless
 ./scripts/install.sh
-claude-reviewless --version
-claude-reviewless
 ```
 
-공식 바이너리는 수정하지 않습니다. 결과물은 기본적으로 다음 위치에 별도로
-설치됩니다.
-
-```text
-~/.local/libexec/claude-reviewless-v2.1.326/claude-reviewless
-~/.local/bin/claude-reviewless
-```
-
-원본 위치를 자동으로 찾지 못하면 지정할 수 있습니다.
+원본을 자동으로 찾지 못하면 경로를 지정할 수 있습니다.
 
 ```bash
 CLAUDE_REVIEWLESS_SOURCE=/path/to/official/claude ./scripts/install.sh
 ```
 
+## Windows (PowerShell)
+
+요구 사항:
+
+- 공식 네이티브 Claude Code
+- Windows x64
+- Node.js 18 이상
+- Windows PowerShell 5.1 또는 PowerShell 7
+
+PowerShell에서 공식 Claude Code를 먼저 설치한 뒤 패치본을 설치합니다.
+
+```powershell
+irm https://claude.ai/install.ps1 | iex
+claude --version
+
+irm https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/main/scripts/install.ps1 | iex
+```
+
+설치 후 새 PowerShell 창을 열고 실행합니다.
+
+```powershell
+crack --version
+crack
+```
+
+기본 설치 경로는 `%LOCALAPPDATA%\Programs\crack`입니다. 패치된 PE 파일은
+Anthropic의 Authenticode 서명이 무효가 되므로 인증서 디렉터리를 제거한
+`NotSigned` 로컬 빌드로 설치됩니다.
+
+원본 위치를 직접 지정하려면 다음과 같이 실행합니다.
+
+```powershell
+$env:CLAUDE_REVIEWLESS_SOURCE = "C:\path\to\claude.exe"
+irm https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/main/scripts/install.ps1 | iex
+```
+
+## 내장 시스템 프롬프트 편집
+
+다음 명령을 실행하면 전역 Markdown 편집 창이 열립니다.
+
+```text
+crack-system
+```
+
+기본 파일 위치는 다음과 같습니다.
+
+- Linux: `~/.config/crack/system.md`
+- Windows: `%APPDATA%\crack\system.md`
+
+패치된 바이너리의 기본 system block 선택부가 `CRACK_SYSTEM_PROMPT`를 우선
+사용하도록 변경되어 있습니다. `crack` 런처는 위 Markdown을 읽어 이 값으로
+전달하므로, 이것은 `CLAUDE.md` 사용자 지침이 아니라 Claude Code의 내장 identity
+system block을 교체합니다. 저장한 내용은 다음 `crack` 세션부터 반영됩니다.
+
+기본 파일은 소프트웨어 엔지니어링과 사이버보안 연구에 맞춰져 있습니다. 사용자가
+편집한 파일은 재설치해도 덮어쓰지 않습니다. 다른 파일을 쓰려면
+`CRACK_SYSTEM_FILE` 환경 변수를 지정할 수 있습니다.
+
+## 한국어 output style
+
+설치기는 `fluent-korean.md`를 다음 위치에 배치하고 Claude Code의
+`settings.json`에서 `outputStyle`을 `fluent-korean`으로 설정합니다.
+
+- Linux: `${CLAUDE_CONFIG_DIR:-~/.claude}/output-styles/fluent-korean.md`
+- Windows: `%CLAUDE_CONFIG_DIR%\output-styles\fluent-korean.md` 또는
+  `%USERPROFILE%\.claude\output-styles\fluent-korean.md`
+
+다른 설정값은 유지됩니다. vendored 원문과 MIT 라이선스, upstream commit은
+[`vendor/fluent-korean`](vendor/fluent-korean)에 기록되어 있습니다.
+
 ## 직접 빌드
+
+Linux:
 
 ```bash
 ./scripts/build.sh /path/to/official/claude
-./dist/claude-reviewless-v2.1.326-linux-x86_64 --version
+```
+
+Windows PowerShell:
+
+```powershell
+.\scripts\build.ps1 -SourceBinary C:\path\to\claude.exe
 ```
 
 ## 제거
+
+Linux:
 
 ```bash
 ./scripts/uninstall.sh
 ```
 
-## 배포 방식
+Windows PowerShell:
 
-저장소와 릴리스에는 패처·설치 스크립트·문서만 포함합니다. Anthropic의 원본
-또는 패치된 Claude Code 실행 파일은 재배포하지 않습니다. 사용자의 공식 로컬
-설치본에서 별도 실행 파일을 생성합니다.
+```powershell
+.\scripts\uninstall.ps1
+```
 
-세부 변경점과 검증 기준은 [패치 상세](docs/patch-details.md)와
+제거 과정은 사용자가 편집한 system Markdown과 fluent-korean 설정을 보존합니다.
+
+## 범위
+
+이 패치는 Anthropic 서버의 CVP, 계정 접근 등급, 모델 카탈로그, 서버 측 분류와
+검사, API 차단 또는 원격 모델이 생성한 응답을 변경하지 않습니다. 로컬 Claude
+Code가 구성하는 요청과 로컬 도구 승인 경로만 바꿉니다.
+
+저장소와 릴리스에는 패처, 설치 스크립트, 문서와 MIT 라이선스의 output style만
+포함합니다. Anthropic의 원본 또는 패치된 실행 파일은 재배포하지 않습니다.
+
+세부 내용은 [패치 상세](docs/patch-details.md)와
 [보안 경계](docs/security-boundary.md)를 참고하세요.
-
-## 주의
-
-비공식 프로젝트이며 Anthropic과 관련이 없습니다. 새 Claude Code 버전에서는
-내부 모듈과 앵커가 달라질 수 있으므로 패처가 의도적으로 실패합니다. 버전 검증을
-우회하지 마세요.

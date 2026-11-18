@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version="2.1.326"
 script_source="${BASH_SOURCE[0]:-}"
 if [[ -n "${script_source}" ]]; then
   repo_root="$(cd -- "$(dirname -- "${script_source}")/.." && pwd)"
@@ -11,11 +10,15 @@ fi
 build_script="${repo_root}/scripts/build.sh"
 bin_dir="${CLAUDE_REVIEWLESS_BIN_DIR:-${HOME}/.local/bin}"
 libexec_root="${CLAUDE_REVIEWLESS_LIBEXEC_DIR:-${HOME}/.local/libexec}"
-version_dir="${libexec_root}/claude-reviewless-v${version}"
-binary="${version_dir}/claude-reviewless"
 tools_dir=""
 
-if [[ ! -f "${build_script}" || ! -f "${repo_root}/patches/patch-native-binary.mjs" ]]; then
+if [[ ! -f "${build_script}" ||
+      ! -f "${repo_root}/patches/patch-native-binary.mjs" ||
+      ! -f "${repo_root}/scripts/crack.sh" ||
+      ! -f "${repo_root}/scripts/crack-system.sh" ||
+      ! -f "${repo_root}/scripts/install-fluent-korean.mjs" ||
+      ! -f "${repo_root}/prompts/default-system.md" ||
+      ! -f "${repo_root}/vendor/fluent-korean/fluent-korean.md" ]]; then
   if ! command -v curl >/dev/null 2>&1; then
     echo "curl is required when installing without a local repository checkout" >&2
     exit 1
@@ -27,12 +30,27 @@ if [[ ! -f "${build_script}" || ! -f "${repo_root}/patches/patch-native-binary.m
     "${raw_base}/scripts/build.sh" -o "${tools_dir}/scripts/build.sh"
   curl --fail --location --retry 3 --silent --show-error \
     "${raw_base}/patches/patch-native-binary.mjs" -o "${tools_dir}/patches/patch-native-binary.mjs"
-  chmod 755 "${tools_dir}/scripts/build.sh" "${tools_dir}/patches/patch-native-binary.mjs"
+  curl --fail --location --retry 3 --silent --show-error \
+    "${raw_base}/scripts/crack.sh" -o "${tools_dir}/scripts/crack.sh"
+  curl --fail --location --retry 3 --silent --show-error \
+    "${raw_base}/scripts/crack-system.sh" -o "${tools_dir}/scripts/crack-system.sh"
+  curl --fail --location --retry 3 --silent --show-error \
+    "${raw_base}/scripts/install-fluent-korean.mjs" -o "${tools_dir}/scripts/install-fluent-korean.mjs"
+  mkdir -p "${tools_dir}/prompts"
+  curl --fail --location --retry 3 --silent --show-error \
+    "${raw_base}/prompts/default-system.md" -o "${tools_dir}/prompts/default-system.md"
+  mkdir -p "${tools_dir}/vendor/fluent-korean"
+  curl --fail --location --retry 3 --silent --show-error \
+    "${raw_base}/vendor/fluent-korean/fluent-korean.md" -o "${tools_dir}/vendor/fluent-korean/fluent-korean.md"
+  chmod 755 "${tools_dir}/scripts/build.sh" "${tools_dir}/scripts/crack.sh" \
+    "${tools_dir}/scripts/crack-system.sh" "${tools_dir}/scripts/install-fluent-korean.mjs" \
+    "${tools_dir}/patches/patch-native-binary.mjs"
   build_script="${tools_dir}/scripts/build.sh"
+  repo_root="${tools_dir}"
 fi
 
-mkdir -p "${version_dir}" "${bin_dir}"
-temp_binary="$(mktemp "${version_dir}/claude-reviewless.tmp.XXXXXX")"
+mkdir -p "${bin_dir}"
+temp_binary="$(mktemp "${TMPDIR:-/tmp}/crack-bin.XXXXXX")"
 
 cleanup() {
   if [[ -e "${temp_binary}" ]]; then
@@ -47,19 +65,43 @@ trap cleanup EXIT
 CLAUDE_REVIEWLESS_OUTPUT="${temp_binary}" \
   "${build_script}" "${CLAUDE_REVIEWLESS_SOURCE:-}"
 
+patched_version="$(${temp_binary} --version)"
+version="${patched_version%%-reviewless *}"
+if [[ -z "${version}" || "${version}" == "${patched_version}" ]]; then
+  echo "could not determine the patched Claude Code version: ${patched_version}" >&2
+  exit 1
+fi
+version_dir="${libexec_root}/crack-v${version}"
+binary="${version_dir}/crack-bin"
+mkdir -p "${version_dir}"
 install -m 755 "${temp_binary}" "${binary}"
 rm -f -- "${temp_binary}"
-ln -sfn "${binary}" "${bin_dir}/claude-reviewless"
+
+install -m 755 "${repo_root}/scripts/crack.sh" "${bin_dir}/crack"
+install -m 755 "${repo_root}/scripts/crack-system.sh" "${bin_dir}/crack-system"
+ln -sfn "${binary}" "${bin_dir}/.crack-bin"
+
+config_root="${CRACK_CONFIG_DIR:-${XDG_CONFIG_HOME:-${HOME}/.config}/crack}"
+mkdir -p "${config_root}"
+if [[ ! -e "${config_root}/system.md" ]]; then
+  install -m 600 "${repo_root}/prompts/default-system.md" "${config_root}/system.md"
+fi
+
+claude_config_root="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}"
+node "${repo_root}/scripts/install-fluent-korean.mjs" \
+  "${claude_config_root}" "${repo_root}/vendor/fluent-korean/fluent-korean.md"
 
 echo "installed: ${binary}"
-echo "entrypoint: ${bin_dir}/claude-reviewless"
-"${bin_dir}/claude-reviewless" --version
+echo "entrypoint: ${bin_dir}/crack"
+echo "system prompt: ${config_root}/system.md"
+echo "Korean output style: ${claude_config_root}/output-styles/fluent-korean.md"
+"${bin_dir}/crack" --version
 
 case ":${PATH}:" in
   *":${bin_dir}:"*) ;;
   *)
     echo
-    echo "Add this directory to PATH before running claude-reviewless:"
+    echo "Add this directory to PATH before running crack:"
     echo "  export PATH=\"${bin_dir}:\$PATH\""
     ;;
 esac

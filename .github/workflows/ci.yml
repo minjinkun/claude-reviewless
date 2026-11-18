@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  validate:
+  validate-linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -36,3 +36,34 @@ jobs:
             exit 1
           fi
           test ! -e /tmp/not-claude
+
+  validate-windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check patches/patch-native-binary.mjs
+          node --check scripts/install-fluent-korean.mjs
+
+      - name: Parse PowerShell scripts
+        shell: powershell
+        run: |
+          Get-ChildItem scripts -Filter *.ps1 | ForEach-Object {
+            [scriptblock]::Create((Get-Content -LiteralPath $_.FullName -Raw)) | Out-Null
+          }
+
+      - name: Confirm unsupported PE fails closed
+        shell: powershell
+        run: |
+          node patches/patch-native-binary.mjs "$env:WINDIR\System32\whoami.exe" "$env:RUNNER_TEMP\not-claude.exe"
+          if ($LASTEXITCODE -eq 0) {
+            throw "patcher unexpectedly accepted whoami.exe"
+          }
+          if (Test-Path -LiteralPath "$env:RUNNER_TEMP\not-claude.exe") {
+            throw "failed patch left an output file"
+          }
