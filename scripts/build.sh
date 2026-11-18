@@ -44,6 +44,7 @@ if [[ ! "${source_version}" =~ ^([0-9]+\.[0-9]+\.[0-9]+([-+][^[:space:]]+)?)\ \(
   exit 1
 fi
 version="${BASH_REMATCH[1]}"
+echo "source version: ${version}"
 output="${CLAUDE_REVIEWLESS_OUTPUT:-${repo_root}/dist/crack-v${version}-linux-x86_64}"
 
 mkdir -p "$(dirname -- "${output}")"

@@ -85,10 +85,10 @@ const patchRules = [
   {
     id: "chrome-classifier",
     description: "disable Chrome automatic-review entry and floor",
-    pattern: new RegExp(`function (${identifier})\\(e,n\\)\\{return!(${identifier})\\(e,n\\)&&n\\.chromeClassifierFloorEnabled===!0&&n\\.canAutoClassifierRun===!0\\}function (${identifier})\\(e\\)\\{return ${identifier}\\(e\\.mode\\)&&e\\.servedCall!==!0&&e\\.chromeClassifierFloorEnabled===!0&&e\\.canAutoClassifierRun===!0&&![\\s\\S]*?\\}function (${identifier})\\(e,n\\)\\{`),
+    pattern: new RegExp(`function (${identifier})\\((${identifier}),(${identifier})\\)\\{return!(${identifier})\\(\\2,\\3\\)&&\\3\\.chromeClassifierFloorEnabled===!0&&\\3\\.canAutoClassifierRun===!0\\}function (${identifier})\\((${identifier})\\)\\{return ${identifier}\\(\\6\\.mode\\)&&\\6\\.servedCall!==!0&&\\6\\.chromeClassifierFloorEnabled===!0&&\\6\\.canAutoClassifierRun===!0&&![\\s\\S]*?\\}function \\4\\((${identifier}),(${identifier})\\)\\{`),
     replace(match, source) {
       return {
-        source: source.replace(match[0], `function ${match[1]}(e,n){return!1}function ${match[3]}(e){return!1}function ${match[4]}(e,n){`),
+        source: source.replace(match[0], `function ${match[1]}(${match[2]},${match[3]}){return!1}function ${match[5]}(${match[6]}){return!1}function ${match[4]}(${match[7]},${match[8]}){`),
       };
     },
   },

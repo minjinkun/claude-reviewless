@@ -46,6 +46,7 @@ if ($LASTEXITCODE -ne 0 -or $SourceVersion -notmatch '^([0-9]+\.[0-9]+\.[0-9]+(?
     throw "unsupported source version: $SourceVersion`nexpected a native Claude Code release version"
 }
 $Version = $Matches[1]
+Write-Host "source version: $Version"
 
 if ([string]::IsNullOrWhiteSpace($Output)) {
     $Platform = "win32-x64"

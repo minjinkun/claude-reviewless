@@ -27,9 +27,9 @@ mode와 managed settings는 그대로 유지됩니다. `--dangerously-skip-permi
 내부 구조가 호환되는 버전에는 자동으로 적용되며, 필수 대상이 없거나 중복되면
 출력 파일을 삭제하고 실패합니다.
 
-현재 실제 검증한 조합은 Claude Code 2.1.326의 Linux x86-64와 Windows x64
-네이티브 바이너리입니다. 새 버전에서 패처가 성공하더라도 `--version`과
-`--help` 검증을 설치 과정에서 다시 수행합니다.
+현재 실제 검증한 조합은 Claude Code 2.1.326과 2.1.327의 Linux x86-64,
+2.1.326의 Windows x64 네이티브 바이너리입니다. 새 버전에서 패처가 성공하더라도
+`--version`과 `--help` 검증을 설치 과정에서 다시 수행합니다.
 
 ## Linux (Bash)
 

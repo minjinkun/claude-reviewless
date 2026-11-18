@@ -27,7 +27,8 @@ CVP 또는 접근 프로그램 자격, 서버 측 요청 분류, 사용 가능�
 - 명시적 Auto 초기화의 `mode=auto`
 - force-YOLO 환경 변수 및 deny-rule 제거 패치가 없음을 정적 확인
 
-Windows x64 PE와 Linux x86-64 ELF의 2.1.326 공식 바이너리에서 패치,
-`--version`, `--help`를 검증했습니다. Windows 결과는 `NotSigned`로 확인했습니다.
+Windows x64 PE 2.1.326과 Linux x86-64 ELF 2.1.326·2.1.327 공식 바이너리에서
+패치, `--version`, `--help`를 검증했습니다. Windows 결과는 `NotSigned`로
+확인했습니다.
 인증이 필요한 실제 API 도구 호출부터 승인 대화상자까지의 종단 테스트는 포함하지
 않습니다.
