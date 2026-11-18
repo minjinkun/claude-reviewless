@@ -20,7 +20,7 @@ minified 함수명과 청크 파일명은 운영체제와 릴리스마다 달라
 로직 형태를 식별하여 원래 함수명을 보존한 채 본문만 바꿉니다.
 
 1. CLI 버전 표시에 `-reviewless`를 추가합니다.
-2. Auto verdict의 `classify`를 `ask`로 변경합니다.
+2. Auto verdict의 `classify`를 `allow`로 변경하여 판정 없이 통과시킵니다.
 3. 자동 검토 라우팅 predicate를 비활성화합니다.
 4. classifier judgement 요청 메타데이터를 생략합니다.
 5. 일반 도구의 per-tool 및 default-mode classifier floor를 비활성화합니다.

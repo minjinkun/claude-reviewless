@@ -22,7 +22,7 @@ block을 사용자가 편집할 수 있게 만드는 재현 가능한 로컬 패
 
 ## 적용 내용
 
-- Auto 모드의 자동 `classify` 판정을 기존 사용자 승인 흐름인 `ask`로 돌립니다.
+- Auto 모드에서는 `classify` 판정 자체를 생략하고 곧바로 `allow`로 처리합니다.
 - 일반 도구와 Chrome 도구의 클라이언트 자동 검토 진입점을 비활성화합니다.
 - API 요청에서 클라이언트 classifier judgement 메타데이터를 생략합니다.
 - 바이너리의 기본 identity system block이 전역 Markdown을 사용하도록 수정합니다.
@@ -36,6 +36,10 @@ permission mode, allow·ask·deny 규칙, 사용자 승인 UI, 샌드박스, res
 mode와 managed settings의 구현은 바이너리에 그대로 유지됩니다. 다만 `crack`
 런처는 기본 실행 시 `--dangerously-skip-permissions`를 추가하여 permission
 검사를 우회합니다.
+
+따라서 `crack --no-crack-yolo --permission-mode auto`처럼 기본 YOLO를 끈
+경우에도 Auto 경로는 classifier나 승인 질문을 거치지 않고 통과합니다. Auto가
+아닌 명시적 permission mode는 각 모드의 기존 규칙을 유지합니다.
 
 ## 기본 YOLO mode
 

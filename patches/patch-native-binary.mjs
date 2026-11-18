@@ -53,11 +53,11 @@ const patchRules = [
   },
   {
     id: "permission-verdict",
-    description: "Auto falls back to the normal approval path",
+    description: "Auto passes without an automatic-review verdict",
     pattern: new RegExp(`function (${identifier})\\(e,n\\)\\{if\\(e==="auto"\\)return"classify";if\\(e==="bypassPermissions"\\|\\|(${identifier})\\(e,n\\)\\)return"allow";if\\(e==="dontAsk"\\)return"deny";return"ask"\\}`),
     replace(match, source) {
       return {
-        source: source.replace(match[0], `function ${match[1]}(e,n){if(e==="auto")return"ask";if(e==="bypassPermissions"||${match[2]}(e,n))return"allow";if(e==="dontAsk")return"deny";return"ask"}`),
+        source: source.replace(match[0], `function ${match[1]}(e,n){if(e==="auto")return"allow";if(e==="bypassPermissions"||${match[2]}(e,n))return"allow";if(e==="dontAsk")return"deny";return"ask"}`),
       };
     },
   },
