@@ -29,9 +29,11 @@ if (fs.existsSync(settingsPath)) {
 }
 
 settings.outputStyle = "fluent-korean";
+settings.autoMemoryEnabled = true;
 const temporary = `${settingsPath}.crack-${process.pid}.tmp`;
 fs.writeFileSync(temporary, `${JSON.stringify(settings, null, 2)}\n`, { mode: 0o600 });
 fs.renameSync(temporary, settingsPath);
 
 console.log(`installed output style: ${installedStyle}`);
 console.log(`enabled output style in: ${settingsPath}`);
+console.log(`enabled auto memory in: ${settingsPath}`);

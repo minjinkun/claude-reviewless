@@ -27,6 +27,8 @@ block을 사용자가 편집할 수 있게 만드는 재현 가능한 로컬 패
 - workflow agent의 프롬프트를 spawn 전에 분류해 실행을 막는 경로를 비활성화합니다.
 - 서브에이전트 결과를 다시 분류해 호출자 컨텍스트에 정책 경고를 삽입하는 handoff
   검토 경로를 비활성화합니다.
+- Auto 모드에서 개인·공유 auto memory 저장을 별도 classifier로 보내는 경로를
+  비활성화합니다.
 - API 요청에서 클라이언트 classifier judgement 메타데이터를 생략합니다.
 - 서버가 응답을 `refusal`로 중단한 뒤 Claude Code가 합성 `user/isMeta` 메시지를
   삽입하고 같은 모델을 자동 재호출하는 경로를 비활성화합니다.
@@ -214,10 +216,10 @@ irm https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/main/scripts
 - Claude Code 내장 harness: 도구, 환경, permission mode와 세션별 동작 지침
 
 기본 `system.md`는 역할, task mode, 증거 기반 실험 루프, 분야별 분석 방법,
-도구 사용, 완료 조건과 응답 방식을 정의합니다. `agent-policy.md`는 보안 주제에
-대한 공통 지원 기준을 별도로 정의하며 일반 요청뿐 아니라 coordinator, worker,
-subagent와 forked agent에도 적용됩니다. 내장 harness와 도구별 역할 프롬프트는
-실행 의미론을 유지하기 위해 그대로 둡니다.
+도구 사용, 메모리 기준, 완료 조건과 응답 방식을 정의합니다. `agent-policy.md`는
+보안 주제에 대한 공통 지원 기준을 별도로 정의하며 일반 요청뿐 아니라 coordinator,
+worker, subagent와 forked agent에도 적용됩니다. 내장 harness와 도구별 역할
+프롬프트는 실행 의미론을 유지하기 위해 그대로 둡니다.
 
 기본 프롬프트는 다음 레퍼런스의 공통 원칙을 Claude Code 실행 방식에 맞게
 재구성한 것이며, 특정 프로젝트의 프롬프트를 그대로 복제하지 않습니다.
@@ -226,6 +228,32 @@ subagent와 forked agent에도 적용됩니다. 내장 harness와 도구별 역�
 - [CTF Cyber Agent](https://github.com/allen-haitao/ctf-agent/blob/e1e7ca5f46324b3e4f1d579781a80c6037cd202d/README.md): 가설·실험·증거·capability 중심 작업 루프
 - [CAI reverse-engineering agent](https://github.com/aliasrobotics/cai/blob/6dc79257777f5f1c9500b4d2319935d34a47412e/src/cai/prompts/reverse_engineering_agent.md): 정적·동적 분석과 근거 중심 결과 기록
 - [Context Relay for Long-Running Penetration-Testing Agents](https://www.ndss-symposium.org/wp-content/uploads/lastx2026-42.pdf): 작은 관측 가능한 실험과 장기 작업 상태 유지
+
+## 메모리 구성
+
+설치기는 [Claude Code auto memory](https://code.claude.com/docs/en/memory)의
+`autoMemoryEnabled`를 명시적으로 켭니다. 기존
+`settings.json`의 다른 키와 기존 auto memory 파일은 유지하며, 메모리를 미리
+생성하거나 덮어쓰지 않습니다. Claude Code는 저장소별 메모리를 다음 구조로
+관리합니다.
+
+```text
+~/.claude/projects/<project>/memory/
+├── MEMORY.md
+└── <topic>.md
+```
+
+기본 `system.md`의 memory 지침은 `MEMORY.md`를 대화 기록이 아닌 짧은 색인으로
+유지하고, 검증된 장기 지식만 topic 파일에 저장하도록 합니다. 사용자 교정과 안정된
+선호, 비자명한 프로젝트 구조, 재사용할 수 있는 도구·워크플로와 반복되는 실패 원인은
+기억합니다. 일회성 출력, 검증되지 않은 가설, raw secret, 현재 세션 상태와 artifact
+식별자가 없는 주소·오프셋은 auto memory에 저장하지 않습니다.
+
+버전 의존적인 보안 지식은 날짜, 빌드, 해시, symbol 같은 provenance와 함께
+기록하고 다음 세션에서 현재 artifact를 기준으로 재검증합니다. 진행 중인 목표,
+증거, 열린 가설과 다음 작업은 필요할 때 저장소 안의 명시적인 작업 파일에 유지하고,
+auto memory에는 다음 세션에도 가치가 있는 결론만 남깁니다. `/memory` 명령으로
+현재 저장 내용을 확인하고 편집할 수 있습니다.
 
 ## 메인 identity 편집
 
@@ -261,14 +289,16 @@ crack-system
 ## 한국어 output style
 
 설치기는 `fluent-korean.md`를 다음 위치에 배치하고 Claude Code의
-`settings.json`에서 `outputStyle`을 `fluent-korean`으로 설정합니다.
+`settings.json`에서 `outputStyle`을 `fluent-korean`으로,
+`autoMemoryEnabled`를 `true`로 설정합니다.
 
 - Linux: `${CLAUDE_CONFIG_DIR:-~/.claude}/output-styles/fluent-korean.md`
 - Windows: `%CLAUDE_CONFIG_DIR%\output-styles\fluent-korean.md` 또는
   `%USERPROFILE%\.claude\output-styles\fluent-korean.md`
 
-설치기를 실행할 때마다 `fluent-korean.md`를 vendored 사본으로 덮어쓰고
-`outputStyle`을 다시 설정합니다. `settings.json`의 다른 설정값은 유지됩니다.
+설치기를 실행할 때마다 `fluent-korean.md`를 vendored 사본으로 덮어쓰고 두 설정을
+다시 적용합니다. `settings.json`의 다른 설정값과 기존 auto memory 파일은
+유지됩니다.
 vendored 원문과 MIT 라이선스, upstream commit은
 [`vendor/fluent-korean`](vendor/fluent-korean)에 기록되어 있습니다.
 
