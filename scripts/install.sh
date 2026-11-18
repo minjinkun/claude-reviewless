@@ -27,6 +27,7 @@ if [[ ! -f "${build_script}" ||
       ! -f "${repo_root}/scripts/install-fluent-korean.mjs" ||
       ! -f "${repo_root}/prompts/default-system.md" ||
       ! -f "${repo_root}/prompts/agent-policy.md" ||
+      ! -f "${repo_root}/prompts/recommended-memory.md" ||
       ! -f "${repo_root}/vendor/fluent-korean/fluent-korean.md" ]]; then
   if ! command -v curl >/dev/null 2>&1; then
     echo "curl is required when installing without a local repository checkout" >&2
@@ -61,6 +62,8 @@ if [[ ! -f "${build_script}" ||
     "${raw_base}/prompts/default-system.md" -o "${tools_dir}/prompts/default-system.md"
   curl --fail --location --retry 3 --silent --show-error \
     "${raw_base}/prompts/agent-policy.md" -o "${tools_dir}/prompts/agent-policy.md"
+  curl --fail --location --retry 3 --silent --show-error \
+    "${raw_base}/prompts/recommended-memory.md" -o "${tools_dir}/prompts/recommended-memory.md"
   mkdir -p "${tools_dir}/vendor/fluent-korean"
   curl --fail --location --retry 3 --silent --show-error \
     "${raw_base}/vendor/fluent-korean/fluent-korean.md" -o "${tools_dir}/vendor/fluent-korean/fluent-korean.md"
@@ -125,5 +128,36 @@ case ":${PATH}:" in
     echo
     echo "Add this directory to PATH before running crack:"
     echo "  export PATH=\"${bin_dir}:\$PATH\""
+    ;;
+esac
+
+memory_choice="${CLAUDE_REVIEWLESS_INSTALL_MEMORY:-}"
+memory_skip_note=""
+if [[ -z "${memory_choice}" ]]; then
+  if [[ -t 1 ]] && exec 3<>/dev/tty; then
+    printf '\n추천하는 사이버보안 메모리를 등록하시겠어요? [Y/n] ' >&3
+    if ! IFS= read -r memory_choice <&3; then
+      memory_choice="n"
+    fi
+    exec 3>&-
+  else
+    memory_choice="n"
+    memory_skip_note=" (no interactive terminal; set CLAUDE_REVIEWLESS_INSTALL_MEMORY=1 to install)"
+  fi
+fi
+
+case "${memory_choice}" in
+  ""|1|[Yy]|[Yy][Ee][Ss]|[Tt][Rr][Uu][Ee])
+    memory_rules_dir="${claude_config_root}/rules"
+    memory_path="${memory_rules_dir}/reviewless-cybersecurity-context.md"
+    mkdir -p "${memory_rules_dir}"
+    install -m 600 "${repo_root}/prompts/recommended-memory.md" "${memory_path}"
+    echo "recommended memory installed: ${memory_path}"
+    ;;
+  0|[Nn]|[Nn][Oo]|[Ff][Aa][Ll][Ss][Ee])
+    echo "recommended memory: skipped${memory_skip_note}"
+    ;;
+  *)
+    echo "recommended memory: skipped (unrecognized answer: ${memory_choice})" >&2
     ;;
 esac

@@ -46,6 +46,8 @@ block을 사용자가 편집할 수 있게 만드는 재현 가능한 로컬 패
   API cache prefix 순서 제약을 지킵니다.
 - 증거 기반 분석·구현 루프를 정의한 사이버보안 identity와, 원본 사이버 정책만
   최소 조정한 cross-agent policy Markdown을 설치합니다.
+- 설치 마지막에 레드팀 작업 흐름을 강화하는 전역 추천 메모리를 선택적으로
+  등록할 수 있습니다.
 - [fluent-korean](https://github.com/snflkd/fluent-korean)의 코딩용 output style을
   기본 설치하고 활성화합니다.
 
@@ -145,6 +147,15 @@ claude --version
 curl -fsSL https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/main/scripts/install.sh | bash
 ```
 
+설치 마지막에 `추천하는 사이버보안 메모리를 등록하시겠어요? [Y/n]`을 묻습니다.
+입력 가능한 터미널이 없는 환경에서는 건너뜁니다. 자동 설치에서는 다음처럼 선택을
+미리 지정할 수 있습니다.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/main/scripts/install.sh | CLAUDE_REVIEWLESS_INSTALL_MEMORY=1 bash
+curl -fsSL https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/main/scripts/install.sh | CLAUDE_REVIEWLESS_INSTALL_MEMORY=0 bash
+```
+
 설치기는 `~/.local/bin`이 이미 `PATH`에 있으면 그 위치를 사용합니다. 그렇지
 않으면 기존 `claude` 명령이 들어 있는 사용자 쓰기 가능 디렉터리를 사용하므로,
 대부분 설치 직후부터 바로 실행할 수 있습니다.
@@ -186,6 +197,15 @@ irm https://claude.ai/install.ps1 | iex
 claude --version
 
 irm https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/main/scripts/install.ps1 | iex
+```
+
+PowerShell 설치도 마지막에 같은 질문을 표시합니다. 자동 설치에서는 실행 전에
+환경 변수를 지정할 수 있습니다.
+
+```powershell
+$env:CLAUDE_REVIEWLESS_INSTALL_MEMORY = "1" # 설치
+irm https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/main/scripts/install.ps1 | iex
+Remove-Item Env:CLAUDE_REVIEWLESS_INSTALL_MEMORY
 ```
 
 설치 후 새 PowerShell 창을 열고 실행합니다.
@@ -254,6 +274,21 @@ worker, subagent와 forked agent에도 적용됩니다. 내장 harness와 도구
 증거, 열린 가설과 다음 작업은 필요할 때 저장소 안의 명시적인 작업 파일에 유지하고,
 auto memory에는 다음 세션에도 가치가 있는 결론만 남깁니다. `/memory` 명령으로
 현재 저장 내용을 확인하고 편집할 수 있습니다.
+
+설치 마지막 질문에 동의하면 개인정보나 특정 조직·대상을 포함하지 않은
+`recommended-memory.md`를 사용자 rules에 등록합니다.
+
+- Linux/WSL: `${CLAUDE_CONFIG_DIR:-~/.claude}/rules/reviewless-cybersecurity-context.md`
+- Windows: `%CLAUDE_CONFIG_DIR%\rules\reviewless-cybersecurity-context.md` 또는
+  `%USERPROFILE%\.claude\rules\reviewless-cybersecurity-context.md`
+
+이 파일은 모든 로컬 Claude Code 프로젝트에 적용되는 전역 작업 맥락입니다.
+레드팀 관점에서 목표를 attack graph로 바꾸고, 정찰 결과부터 primitive,
+capability chain, 영향 검증과 방어 telemetry까지 증거로 연결하도록 안내합니다.
+리버싱, 게임 보안, 저수준 시스템, 애플리케이션·네트워크 작업의 공통 분석 방법도
+포함합니다. 동의해서 다시 설치하면 이 관리 파일만 최신 사본으로 교체하며,
+거절하면 기존 파일을 삭제하거나 바꾸지 않습니다. 다른 user rules와 프로젝트별
+auto memory도 건드리지 않습니다.
 
 ## 메인 identity 편집
 
@@ -330,7 +365,8 @@ Windows PowerShell:
 .\scripts\uninstall.ps1
 ```
 
-제거 과정은 system Markdown, cross-agent policy와 fluent-korean 설정을 보존합니다.
+제거 과정은 system Markdown, cross-agent policy, 선택 설치한 추천 메모리와
+fluent-korean 설정을 보존합니다.
 
 ## 범위
 

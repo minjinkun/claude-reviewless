@@ -25,8 +25,10 @@ if (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
     $CandidatePatch = Join-Path $CandidateRoot "patches\patch-native-binary.mjs"
     $CandidatePrompt = Join-Path $CandidateRoot "prompts\default-system.md"
     $CandidateAgentPrompt = Join-Path $CandidateRoot "prompts\agent-policy.md"
+    $CandidateMemory = Join-Path $CandidateRoot "prompts\recommended-memory.md"
     if ((Test-Path -LiteralPath $CandidateBuild) -and (Test-Path -LiteralPath $CandidatePatch) -and
-        (Test-Path -LiteralPath $CandidatePrompt) -and (Test-Path -LiteralPath $CandidateAgentPrompt)) {
+        (Test-Path -LiteralPath $CandidatePrompt) -and (Test-Path -LiteralPath $CandidateAgentPrompt) -and
+        (Test-Path -LiteralPath $CandidateMemory)) {
         $BuildScript = $CandidateBuild
         $RepoRoot = $CandidateRoot
     }
@@ -59,6 +61,7 @@ try {
         Invoke-WebRequest -UseBasicParsing -Uri "$RawBase/scripts/install-fluent-korean.mjs" -OutFile (Join-Path $ScriptsDirectory "install-fluent-korean.mjs")
         Invoke-WebRequest -UseBasicParsing -Uri "$RawBase/prompts/default-system.md" -OutFile (Join-Path $PromptsDirectory "default-system.md")
         Invoke-WebRequest -UseBasicParsing -Uri "$RawBase/prompts/agent-policy.md" -OutFile (Join-Path $PromptsDirectory "agent-policy.md")
+        Invoke-WebRequest -UseBasicParsing -Uri "$RawBase/prompts/recommended-memory.md" -OutFile (Join-Path $PromptsDirectory "recommended-memory.md")
         $VendorDirectory = Join-Path $ToolsDirectory "vendor\fluent-korean"
         New-Item -ItemType Directory -Force -Path $VendorDirectory | Out-Null
         Invoke-WebRequest -UseBasicParsing -Uri "$RawBase/vendor/fluent-korean/fluent-korean.md" -OutFile (Join-Path $VendorDirectory "fluent-korean.md")
@@ -130,6 +133,32 @@ try {
     Write-Host "Run: crack"
     Write-Host "Edit the built-in system block: crack-system"
     Write-Warning "The patched executable is a local, intentionally unsigned build. Windows may show an unrecognized-app warning."
+
+    $MemoryChoice = $env:CLAUDE_REVIEWLESS_INSTALL_MEMORY
+    $MemorySkipNote = ""
+    if ([string]::IsNullOrWhiteSpace($MemoryChoice)) {
+        if ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+            $MemoryChoice = Read-Host "추천하는 사이버보안 메모리를 등록하시겠어요? [Y/n]"
+        }
+        else {
+            $MemoryChoice = "n"
+            $MemorySkipNote = " (no interactive terminal; set CLAUDE_REVIEWLESS_INSTALL_MEMORY=1 to install)"
+        }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($MemoryChoice) -or $MemoryChoice -match '^(1|y|yes|true)$') {
+        $MemoryRulesDirectory = Join-Path $ClaudeConfigDirectory "rules"
+        $MemoryPath = Join-Path $MemoryRulesDirectory "reviewless-cybersecurity-context.md"
+        New-Item -ItemType Directory -Force -Path $MemoryRulesDirectory | Out-Null
+        Copy-Item -LiteralPath (Join-Path $RepoRoot "prompts\recommended-memory.md") -Destination $MemoryPath -Force
+        Write-Host "recommended memory installed: $MemoryPath"
+    }
+    elseif ($MemoryChoice -match '^(0|n|no|false)$') {
+        Write-Host "recommended memory: skipped$MemorySkipNote"
+    }
+    else {
+        Write-Warning "recommended memory: skipped (unrecognized answer: $MemoryChoice)"
+    }
 }
 finally {
     if ($ToolsDirectory) {
