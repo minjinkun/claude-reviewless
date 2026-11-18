@@ -41,6 +41,17 @@ const patchRules = [
     },
   },
   {
+    id: "system-cache-scope",
+    description: "keep system prompt caching at org scope when tool definitions precede it",
+    required: false,
+    pattern: new RegExp(`for\\(let (${identifier}) of (${identifier})\\)(${identifier})\\.push\\(\\{text:\\1,cacheScope:"global"\\}\\)`),
+    replace(match, source) {
+      return {
+        source: source.replace(match[0], `for(let ${match[1]} of ${match[2]})${match[3]}.push({text:${match[1]},cacheScope:"org"})`),
+      };
+    },
+  },
+  {
     id: "permission-verdict",
     description: "Auto falls back to the normal approval path",
     pattern: new RegExp(`function (${identifier})\\(e,n\\)\\{if\\(e==="auto"\\)return"classify";if\\(e==="bypassPermissions"\\|\\|(${identifier})\\(e,n\\)\\)return"allow";if\\(e==="dontAsk"\\)return"deny";return"ask"\\}`),
@@ -312,7 +323,7 @@ try {
     });
   }
 
-  const missing = patchRules.filter((rule) => !ruleHits.has(rule.id)).map((rule) => rule.id);
+  const missing = patchRules.filter((rule) => rule.required !== false && !ruleHits.has(rule.id)).map((rule) => rule.id);
   if (missing.length) throw new Error(`required review logic not found: ${missing.join(", ")}`);
   if (sourceVersion === undefined) throw new Error("Claude Code version marker was not found");
   const newFlags = Buffer.alloc(4);

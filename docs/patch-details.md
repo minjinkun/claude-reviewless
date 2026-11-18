@@ -16,6 +16,8 @@ minified 함수명과 청크 파일명은 운영체제와 릴리스마다 달라
 5. 일반 도구의 per-tool 및 default-mode classifier floor를 비활성화합니다.
 6. Chrome classifier entry와 floor를 비활성화합니다.
 7. 기본 identity system block이 `CRACK_SYSTEM_PROMPT`를 우선 사용하게 합니다.
+8. 도구 정의 뒤에 배치되는 system cache scope를 `global`에서 `org`로 낮춰 API의
+   cache prefix 순서 제약을 만족시킵니다.
 
 변경된 모듈의 bytecode, sourcemap, module info, source hash를 무효화하여 Bun이
 수정된 원문을 다시 컴파일하게 합니다. 패치 결과가 원래 모듈 슬롯보다 작거나 같은

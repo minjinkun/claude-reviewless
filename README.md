@@ -12,6 +12,8 @@ block을 사용자가 편집할 수 있게 만드는 재현 가능한 로컬 패
 - 일반 도구와 Chrome 도구의 클라이언트 자동 검토 진입점을 비활성화합니다.
 - API 요청에서 클라이언트 classifier judgement 메타데이터를 생략합니다.
 - 바이너리의 기본 identity system block이 전역 Markdown을 사용하도록 수정합니다.
+- 도구 정의 뒤의 system block에는 `global`보다 좁은 `org` cache scope를 사용하여
+  API cache prefix 순서 제약을 지킵니다.
 - 사이버보안 작업에 맞춘 기본 system Markdown을 설치합니다.
 - [fluent-korean](https://github.com/snflkd/fluent-korean)의 코딩용 output style을
   기본 설치하고 활성화합니다.
