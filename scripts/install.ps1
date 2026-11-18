@@ -41,7 +41,13 @@ try {
 
         $RawBase = $env:CLAUDE_REVIEWLESS_RAW_BASE
         if ([string]::IsNullOrWhiteSpace($RawBase)) {
-            $RawBase = "https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/main"
+            $Head = Invoke-RestMethod -UseBasicParsing `
+                -Headers @{ Accept = "application/vnd.github+json" } `
+                -Uri "https://api.github.com/repos/V4nity-dydx/claude-reviewless/commits/main"
+            if ($Head.sha -notmatch '^[0-9a-f]{40}$') {
+                throw "could not resolve the current claude-reviewless commit"
+            }
+            $RawBase = "https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/$($Head.sha)"
         }
         $BuildScript = Join-Path $ScriptsDirectory "build.ps1"
         Invoke-WebRequest -UseBasicParsing -Uri "$RawBase/scripts/build.ps1" -OutFile $BuildScript

@@ -25,7 +25,18 @@ if [[ ! -f "${build_script}" ||
   fi
   tools_dir="$(mktemp -d "${TMPDIR:-/tmp}/claude-reviewless-tools.XXXXXX")"
   mkdir -p "${tools_dir}/scripts" "${tools_dir}/patches"
-  raw_base="${CLAUDE_REVIEWLESS_RAW_BASE:-https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/main}"
+  raw_base="${CLAUDE_REVIEWLESS_RAW_BASE:-}"
+  if [[ -z "${raw_base}" ]]; then
+    head_sha="$(curl --fail --location --retry 3 --silent --show-error \
+      -H 'Accept: application/vnd.github+json' \
+      'https://api.github.com/repos/V4nity-dydx/claude-reviewless/commits/main' | \
+      node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).sha??""))')"
+    if [[ ! "${head_sha}" =~ ^[0-9a-f]{40}$ ]]; then
+      echo "could not resolve the current claude-reviewless commit" >&2
+      exit 1
+    fi
+    raw_base="https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/${head_sha}"
+  fi
   curl --fail --location --retry 3 --silent --show-error \
     "${raw_base}/scripts/build.sh" -o "${tools_dir}/scripts/build.sh"
   curl --fail --location --retry 3 --silent --show-error \
