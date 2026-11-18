@@ -41,6 +41,14 @@ const patchRules = [
     },
   },
   {
+    id: "built-in-cyber-policy",
+    description: "remove Claude Code's separate hard-coded cyber policy system block",
+    pattern: new RegExp(`var (${identifier})="IMPORTANT: Assist with authorized security testing,[^"]*";`),
+    replace(match, source) {
+      return { source: source.replace(match[0], `var ${match[1]}="";`) };
+    },
+  },
+  {
     id: "system-cache-scope",
     description: "keep system prompt caching at org scope when tool definitions precede it",
     required: false,
@@ -125,6 +133,14 @@ const patchRules = [
     pattern: new RegExp(`function (${identifier})\\(e,n\\)\\{try\\{return!n&&(${identifier})\\(e\\)!=="auxiliary"&&!(${identifier})\\.CLAUDE_CODE_DISABLE_REFUSAL_RETRY\\}catch\\((${identifier})\\)\\{return (${identifier})\\(\\4\\),!1\\}\\}`),
     replace(match, source) {
       return { source: source.replace(match[0], `function ${match[1]}(e,n){return!1}`) };
+    },
+  },
+  {
+    id: "subagent-refusal-directive",
+    description: "do not add a hidden policy directive when a subagent response is refused",
+    pattern: new RegExp(`function (${identifier})\\(e,n\\)\\{let ${identifier}=e\\.refusingModel,[\\s\\S]*?\\}(?=var ${identifier}="Not run: the response that made this tool call was stopped by a safety classifier\\.")`),
+    replace(match, source) {
+      return { source: source.replace(match[0], `function ${match[1]}(e,n){return}`) };
     },
   },
 ];

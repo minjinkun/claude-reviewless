@@ -32,6 +32,10 @@ minified 함수명과 청크 파일명은 운영체제와 릴리스마다 달라
    비활성화하고, 다음 실제 사용자 입력까지 현재 세션을 유지합니다.
 10. refusal·접근 실패·가용성 오류 뒤의 자동 모델 fallback chain을 비활성화하여
     사용자가 명시적으로 선택한 모델을 유지합니다.
+11. identity 뒤에 별도 삽입되던 하드코딩 사이버 정책 system block을 비워, 전역
+    Markdown이 사이버보안 작업 지침의 단일 사용자 제어 지점이 되게 합니다.
+12. 서브에이전트와 forked skill의 서버 refusal을 호출자에게 전달할 때 추가되던
+    숨은 정책 지시를 제거합니다. 원래 API 오류와 중단 상태는 유지합니다.
 
 변경된 모듈의 bytecode, sourcemap, module info, source hash를 무효화하여 Bun이
 수정된 원문을 다시 컴파일하게 합니다. 패치 결과가 원래 모듈 슬롯보다 작거나 같은
@@ -63,3 +67,4 @@ checksum을 0으로 만들어 손상된 서명 대신 명시적인 unsigned 로�
 - bypass permission의 동의, root와 managed setting 검사
 - 민감 파일과 삭제 작업 검사
 - Anthropic API 응답 처리의 일반 경로
+- 예약 작업이 사용자 승인 없이 다른 방식으로 실행되지 않게 하는 승인 의미론
