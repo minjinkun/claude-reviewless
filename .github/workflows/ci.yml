@@ -67,3 +67,4 @@ jobs:
           if (Test-Path -LiteralPath "$env:RUNNER_TEMP\not-claude.exe") {
             throw "failed patch left an output file"
           }
+          $global:LASTEXITCODE = 0
