@@ -33,8 +33,48 @@ block을 사용자가 편집할 수 있게 만드는 재현 가능한 로컬 패
   기본 설치하고 활성화합니다.
 
 permission mode, allow·ask·deny 규칙, 사용자 승인 UI, 샌드박스, restricted
-mode와 managed settings는 그대로 유지됩니다. `--dangerously-skip-permissions`를
-자동으로 추가하지 않습니다.
+mode와 managed settings의 구현은 바이너리에 그대로 유지됩니다. 다만 `crack`
+런처는 기본 실행 시 `--dangerously-skip-permissions`를 추가하여 permission
+검사를 우회합니다.
+
+## 기본 YOLO mode
+
+평상시에는 별도 옵션 없이 실행하면 됩니다.
+
+```bash
+crack
+```
+
+이는 다음 공식 Claude Code 옵션을 자동으로 추가한 것과 같습니다.
+
+```bash
+claude --dangerously-skip-permissions
+claude --permission-mode bypassPermissions
+```
+
+한 번만 YOLO를 끄려면 wrapper 전용 옵션을 사용합니다.
+
+```bash
+crack --no-crack-yolo
+```
+
+환경 변수로 끄거나 다른 permission mode를 명시할 수도 있습니다.
+
+```bash
+CRACK_YOLO=0 crack
+crack --permission-mode plan
+crack --permission-mode manual
+```
+
+`--help`, `--version`, `--restricted` 또는 명시적인 `--permission-mode`가 있으면
+런처는 YOLO 옵션을 자동으로 추가하지 않습니다. PowerShell에서는 일회성 해제를
+다음과 같이 지정합니다.
+
+```powershell
+$env:CRACK_YOLO = "0"
+crack
+Remove-Item Env:CRACK_YOLO
+```
 
 ## 버전 호환 방식
 

@@ -18,4 +18,30 @@ else
   unset CRACK_SYSTEM_PROMPT || true
 fi
 
-exec "${binary}" "$@"
+yolo="${CRACK_YOLO:-1}"
+explicit_permission_mode=0
+forward_args=()
+for argument in "$@"; do
+  case "${argument}" in
+    --no-crack-yolo)
+      yolo=0
+      ;;
+    --dangerously-skip-permissions|--allow-dangerously-skip-permissions|--restricted|--permission-mode|--permission-mode=*)
+      explicit_permission_mode=1
+      forward_args+=("${argument}")
+      ;;
+    --help|-h|--version|help|version)
+      yolo=0
+      forward_args+=("${argument}")
+      ;;
+    *)
+      forward_args+=("${argument}")
+      ;;
+  esac
+done
+
+if [[ "${yolo}" != "0" && "${yolo}" != "false" && "${explicit_permission_mode}" == "0" ]]; then
+  forward_args=(--dangerously-skip-permissions "${forward_args[@]}")
+fi
+
+exec "${binary}" "${forward_args[@]}"

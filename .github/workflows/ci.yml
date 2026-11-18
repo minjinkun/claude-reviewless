@@ -22,6 +22,17 @@ jobs:
       - name: Check shell syntax
         run: bash -n scripts/*.sh
 
+      - name: Check YOLO launcher defaults and opt-outs
+        run: |
+          test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh hello)" = \
+            "--dangerously-skip-permissions hello"
+          test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo hello)" = \
+            "hello"
+          test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null CRACK_YOLO=0 scripts/crack.sh hello)" = \
+            "hello"
+          test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --permission-mode plan hello)" = \
+            "--permission-mode plan hello"
+
       - name: Confirm binaries are not tracked
         run: |
           if git ls-files | grep -E '(^|/)(claude|claude-code-[^/]+)$'; then

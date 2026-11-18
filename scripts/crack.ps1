@@ -18,5 +18,27 @@ else {
     Remove-Item Env:CRACK_SYSTEM_PROMPT -ErrorAction SilentlyContinue
 }
 
-& $Binary @args
+$Yolo = $env:CRACK_YOLO -ne "0" -and $env:CRACK_YOLO -ne "false"
+$ExplicitPermissionMode = $false
+$ForwardArgs = @()
+foreach ($Current in $args) {
+    if ($Current -eq "--no-crack-yolo") {
+        $Yolo = $false
+        continue
+    }
+    if ($Current -in @("--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--restricted", "--permission-mode") -or
+        $Current.StartsWith("--permission-mode=")) {
+        $ExplicitPermissionMode = $true
+    }
+    if ($Current -in @("--help", "-h", "--version", "help", "version")) {
+        $Yolo = $false
+    }
+    $ForwardArgs += $Current
+}
+
+if ($Yolo -and -not $ExplicitPermissionMode) {
+    $ForwardArgs = @("--dangerously-skip-permissions") + $ForwardArgs
+}
+
+& $Binary @ForwardArgs
 exit $LASTEXITCODE
