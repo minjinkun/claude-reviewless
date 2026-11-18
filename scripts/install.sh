@@ -102,9 +102,7 @@ ln -sfn "${binary}" "${bin_dir}/.crack-bin"
 
 config_root="${CRACK_CONFIG_DIR:-${XDG_CONFIG_HOME:-${HOME}/.config}/crack}"
 mkdir -p "${config_root}"
-if [[ ! -e "${config_root}/system.md" ]]; then
-  install -m 600 "${repo_root}/prompts/default-system.md" "${config_root}/system.md"
-fi
+install -m 600 "${repo_root}/prompts/default-system.md" "${config_root}/system.md"
 
 claude_config_root="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}"
 node "${repo_root}/scripts/install-fluent-korean.mjs" \

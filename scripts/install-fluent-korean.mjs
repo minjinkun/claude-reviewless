@@ -13,10 +13,7 @@ const outputStylesDirectory = path.join(configDirectory, "output-styles");
 const installedStyle = path.join(outputStylesDirectory, "fluent-korean.md");
 const settingsPath = path.join(configDirectory, "settings.json");
 fs.mkdirSync(outputStylesDirectory, { recursive: true });
-
-if (!fs.existsSync(installedStyle)) {
-  fs.copyFileSync(sourceStyle, installedStyle);
-}
+fs.copyFileSync(sourceStyle, installedStyle);
 
 let settings = {};
 if (fs.existsSync(settingsPath)) {

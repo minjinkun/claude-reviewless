@@ -41,6 +41,22 @@ jobs:
           CRACK_BINARY=/usr/bin/env CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo | \
             grep -qx 'CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1'
 
+      - name: Check forced output-style installation
+        run: |
+          test_root="$(mktemp -d)"
+          trap 'rm -rf -- "$test_root"' EXIT
+          mkdir -p "$test_root/config/output-styles"
+          printf '%s\n' 'old style' > "$test_root/config/output-styles/fluent-korean.md"
+          printf '%s\n' '{"outputStyle":"old","preserved":true}' > "$test_root/config/settings.json"
+          printf '%s\n' 'new style' > "$test_root/source.md"
+          node scripts/install-fluent-korean.mjs "$test_root/config" "$test_root/source.md"
+          cmp "$test_root/source.md" "$test_root/config/output-styles/fluent-korean.md"
+          node -e '
+            const fs = require("node:fs");
+            const settings = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            if (settings.outputStyle !== "fluent-korean" || settings.preserved !== true) process.exit(1);
+          ' "$test_root/config/settings.json"
+
       - name: Confirm binaries are not tracked
         run: |
           if git ls-files | grep -E '(^|/)(claude|claude-code-[^/]+)$'; then

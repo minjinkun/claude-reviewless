@@ -80,9 +80,7 @@ try {
         $PromptDirectory = Join-Path $env:APPDATA "crack"
         $PromptPath = Join-Path $PromptDirectory "system.md"
         New-Item -ItemType Directory -Force -Path $PromptDirectory | Out-Null
-        if (-not (Test-Path -LiteralPath $PromptPath)) {
-            Copy-Item -LiteralPath (Join-Path $RepoRoot "prompts\default-system.md") -Destination $PromptPath
-        }
+        Copy-Item -LiteralPath (Join-Path $RepoRoot "prompts\default-system.md") -Destination $PromptPath -Force
 
         $ClaudeConfigDirectory = $env:CLAUDE_CONFIG_DIR
         if ([string]::IsNullOrWhiteSpace($ClaudeConfigDirectory)) {

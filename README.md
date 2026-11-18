@@ -220,8 +220,9 @@ crack-system
 전달하므로, 이것은 `CLAUDE.md` 사용자 지침이 아니라 Claude Code의 내장 identity
 system block을 교체합니다. 저장한 내용은 다음 `crack` 세션부터 반영됩니다.
 
-기본 파일은 소프트웨어 엔지니어링과 사이버보안 연구에 맞춰져 있습니다. 사용자가
-편집한 파일은 재설치해도 덮어쓰지 않습니다. 다른 파일을 쓰려면
+기본 파일은 소프트웨어 엔지니어링과 사이버보안 연구에 맞춰져 있습니다. 설치기를
+실행할 때마다 이 파일은 저장소의 기본 system Markdown으로 덮어씁니다. 로컬에서
+직접 편집한 내용도 재설치 시 교체됩니다. 런타임에 다른 파일을 쓰려면
 `CRACK_SYSTEM_FILE` 환경 변수를 지정할 수 있습니다.
 
 ## 한국어 output style
@@ -233,7 +234,9 @@ system block을 교체합니다. 저장한 내용은 다음 `crack` 세션부터
 - Windows: `%CLAUDE_CONFIG_DIR%\output-styles\fluent-korean.md` 또는
   `%USERPROFILE%\.claude\output-styles\fluent-korean.md`
 
-다른 설정값은 유지됩니다. vendored 원문과 MIT 라이선스, upstream commit은
+설치기를 실행할 때마다 `fluent-korean.md`를 vendored 사본으로 덮어쓰고
+`outputStyle`을 다시 설정합니다. `settings.json`의 다른 설정값은 유지됩니다.
+vendored 원문과 MIT 라이선스, upstream commit은
 [`vendor/fluent-korean`](vendor/fluent-korean)에 기록되어 있습니다.
 
 ## 직접 빌드
