@@ -32,4 +32,4 @@ if ((Test-Path -LiteralPath $InstallDirectory -PathType Container) -and
 }
 
 Write-Host "uninstall complete; reopen PowerShell to refresh PATH"
-Write-Host "The prompt file in $env:APPDATA\crack was preserved."
+Write-Host "The prompt and cross-agent policy files in $env:APPDATA\crack were preserved."

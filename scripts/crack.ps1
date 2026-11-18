@@ -6,6 +6,10 @@ $PromptPath = $env:CRACK_SYSTEM_FILE
 if ([string]::IsNullOrWhiteSpace($PromptPath)) {
     $PromptPath = Join-Path $env:APPDATA "crack\system.md"
 }
+$AgentPromptPath = $env:CRACK_AGENT_SYSTEM_FILE
+if ([string]::IsNullOrWhiteSpace($AgentPromptPath)) {
+    $AgentPromptPath = Join-Path $env:APPDATA "crack\agent-policy.md"
+}
 
 if (-not (Test-Path -LiteralPath $Binary -PathType Leaf)) {
     throw "crack binary was not found: $Binary"
@@ -16,6 +20,13 @@ if ((Test-Path -LiteralPath $PromptPath -PathType Leaf) -and (Get-Item -LiteralP
 }
 else {
     Remove-Item Env:CRACK_SYSTEM_PROMPT -ErrorAction SilentlyContinue
+}
+
+if ((Test-Path -LiteralPath $AgentPromptPath -PathType Leaf) -and (Get-Item -LiteralPath $AgentPromptPath).Length -gt 0) {
+    $env:CRACK_AGENT_PROMPT = Get-Content -LiteralPath $AgentPromptPath -Raw
+}
+else {
+    Remove-Item Env:CRACK_AGENT_PROMPT -ErrorAction SilentlyContinue
 }
 
 # Do not add a synthetic user/isMeta companion turn after a server refusal or

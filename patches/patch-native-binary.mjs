@@ -41,11 +41,11 @@ const patchRules = [
     },
   },
   {
-    id: "built-in-cyber-policy",
-    description: "remove Claude Code's separate hard-coded cyber policy system block",
+    id: "cross-agent-policy-hook",
+    description: "replace Claude Code's hard-coded cyber policy with crack's cross-agent policy",
     pattern: new RegExp(`var (${identifier})="IMPORTANT: Assist with authorized security testing,[^"]*";`),
     replace(match, source) {
-      return { source: source.replace(match[0], `var ${match[1]}="";`) };
+      return { source: source.replace(match[0], `var ${match[1]}=process.env.CRACK_AGENT_PROMPT||"";`) };
     },
   },
   {

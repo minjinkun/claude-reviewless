@@ -5,6 +5,7 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 binary="${CRACK_BINARY:-${script_dir}/.crack-bin}"
 config_root="${CRACK_CONFIG_DIR:-${XDG_CONFIG_HOME:-${HOME}/.config}/crack}"
 prompt_file="${CRACK_SYSTEM_FILE:-${config_root}/system.md}"
+agent_prompt_file="${CRACK_AGENT_SYSTEM_FILE:-${config_root}/agent-policy.md}"
 
 if [[ ! -x "${binary}" ]]; then
   echo "crack binary was not found: ${binary}" >&2
@@ -16,6 +17,13 @@ if [[ -s "${prompt_file}" ]]; then
   export CRACK_SYSTEM_PROMPT
 else
   unset CRACK_SYSTEM_PROMPT || true
+fi
+
+if [[ -s "${agent_prompt_file}" ]]; then
+  CRACK_AGENT_PROMPT="$(<"${agent_prompt_file}")"
+  export CRACK_AGENT_PROMPT
+else
+  unset CRACK_AGENT_PROMPT || true
 fi
 
 # Never let Claude Code synthesize a user/isMeta companion turn after a

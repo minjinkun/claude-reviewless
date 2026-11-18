@@ -3,9 +3,10 @@
 이 프로젝트는 클라이언트 자동 검토가 도구 호출을 별도로 판정하지 않게 만듭니다.
 Auto 경로에서는 classifier를 호출하거나 사용자에게 다시 묻지 않고 `allow`로
 계속 진행합니다. Claude Code가 별도 system block으로 덧붙이던 하드코딩 사이버
-정책과 refusal 뒤의 로컬 정책 지시도 제거합니다. workflow agent의 spawn 전
-분류와 서브에이전트 handoff 분류도 적용하지 않습니다. 서버 정책, 모델 동작,
-운영체제 경계까지 변경하는 패치는 아닙니다.
+정책은 사용자가 제어하는 `agent-policy.md`로 교체하고, refusal 뒤의 로컬 정책
+지시는 제거합니다. workflow agent의 spawn 전 분류와 서브에이전트 handoff
+분류도 적용하지 않습니다. 서버 정책, 모델 동작, 운영체제 경계까지 변경하는
+패치는 아닙니다.
 
 ## 바이너리에 남아 있는 보호 계층
 
@@ -40,8 +41,8 @@ CVP 또는 접근 프로그램 자격, 서버 측 요청 분류, 사용 가능�
 
 서브에이전트와 forked skill에서도 서버 refusal 뒤 호출자 모델에 “같은 작업을
 하지 말라”는 별도 handback 지시를 만들지 않습니다. 실패 상태는 정상 오류로
-반환되며, 다음 행동은 실제 사용자 입력과 사용자가 편집한 system Markdown에
-따릅니다.
+반환되며, 다음 행동은 실제 사용자 입력과 설치된 system·cross-agent policy
+Markdown에 따릅니다.
 
 Claude Code가 refusal이나 모델 접근 실패 뒤에 다른 모델로 자동 전환하는 로컬
 fallback도 비활성화합니다. 선택한 모델이 응답할 수 없으면 해당 요청은 실패하며,

@@ -36,4 +36,4 @@ case "${binary}" in
 esac
 
 echo "removed crack launchers and patched binary"
-echo "Preserved the system prompt and fluent-korean settings."
+echo "Preserved the system prompt, cross-agent policy, and fluent-korean settings."

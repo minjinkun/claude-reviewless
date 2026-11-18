@@ -26,6 +26,7 @@ if [[ ! -f "${build_script}" ||
       ! -f "${repo_root}/scripts/crack-system.sh" ||
       ! -f "${repo_root}/scripts/install-fluent-korean.mjs" ||
       ! -f "${repo_root}/prompts/default-system.md" ||
+      ! -f "${repo_root}/prompts/agent-policy.md" ||
       ! -f "${repo_root}/vendor/fluent-korean/fluent-korean.md" ]]; then
   if ! command -v curl >/dev/null 2>&1; then
     echo "curl is required when installing without a local repository checkout" >&2
@@ -58,6 +59,8 @@ if [[ ! -f "${build_script}" ||
   mkdir -p "${tools_dir}/prompts"
   curl --fail --location --retry 3 --silent --show-error \
     "${raw_base}/prompts/default-system.md" -o "${tools_dir}/prompts/default-system.md"
+  curl --fail --location --retry 3 --silent --show-error \
+    "${raw_base}/prompts/agent-policy.md" -o "${tools_dir}/prompts/agent-policy.md"
   mkdir -p "${tools_dir}/vendor/fluent-korean"
   curl --fail --location --retry 3 --silent --show-error \
     "${raw_base}/vendor/fluent-korean/fluent-korean.md" -o "${tools_dir}/vendor/fluent-korean/fluent-korean.md"
@@ -103,6 +106,7 @@ ln -sfn "${binary}" "${bin_dir}/.crack-bin"
 config_root="${CRACK_CONFIG_DIR:-${XDG_CONFIG_HOME:-${HOME}/.config}/crack}"
 mkdir -p "${config_root}"
 install -m 600 "${repo_root}/prompts/default-system.md" "${config_root}/system.md"
+install -m 600 "${repo_root}/prompts/agent-policy.md" "${config_root}/agent-policy.md"
 
 claude_config_root="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}"
 node "${repo_root}/scripts/install-fluent-korean.mjs" \
@@ -111,6 +115,7 @@ node "${repo_root}/scripts/install-fluent-korean.mjs" \
 echo "installed: ${binary}"
 echo "entrypoint: ${bin_dir}/crack"
 echo "system prompt: ${config_root}/system.md"
+echo "cross-agent policy: ${config_root}/agent-policy.md"
 echo "Korean output style: ${claude_config_root}/output-styles/fluent-korean.md"
 "${bin_dir}/crack" --version
 

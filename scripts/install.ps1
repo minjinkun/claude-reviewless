@@ -24,8 +24,9 @@ if (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
     $CandidateBuild = Join-Path $PSScriptRoot "build.ps1"
     $CandidatePatch = Join-Path $CandidateRoot "patches\patch-native-binary.mjs"
     $CandidatePrompt = Join-Path $CandidateRoot "prompts\default-system.md"
+    $CandidateAgentPrompt = Join-Path $CandidateRoot "prompts\agent-policy.md"
     if ((Test-Path -LiteralPath $CandidateBuild) -and (Test-Path -LiteralPath $CandidatePatch) -and
-        (Test-Path -LiteralPath $CandidatePrompt)) {
+        (Test-Path -LiteralPath $CandidatePrompt) -and (Test-Path -LiteralPath $CandidateAgentPrompt)) {
         $BuildScript = $CandidateBuild
         $RepoRoot = $CandidateRoot
     }
@@ -57,6 +58,7 @@ try {
         }
         Invoke-WebRequest -UseBasicParsing -Uri "$RawBase/scripts/install-fluent-korean.mjs" -OutFile (Join-Path $ScriptsDirectory "install-fluent-korean.mjs")
         Invoke-WebRequest -UseBasicParsing -Uri "$RawBase/prompts/default-system.md" -OutFile (Join-Path $PromptsDirectory "default-system.md")
+        Invoke-WebRequest -UseBasicParsing -Uri "$RawBase/prompts/agent-policy.md" -OutFile (Join-Path $PromptsDirectory "agent-policy.md")
         $VendorDirectory = Join-Path $ToolsDirectory "vendor\fluent-korean"
         New-Item -ItemType Directory -Force -Path $VendorDirectory | Out-Null
         Invoke-WebRequest -UseBasicParsing -Uri "$RawBase/vendor/fluent-korean/fluent-korean.md" -OutFile (Join-Path $VendorDirectory "fluent-korean.md")
@@ -79,8 +81,10 @@ try {
 
         $PromptDirectory = Join-Path $env:APPDATA "crack"
         $PromptPath = Join-Path $PromptDirectory "system.md"
+        $AgentPromptPath = Join-Path $PromptDirectory "agent-policy.md"
         New-Item -ItemType Directory -Force -Path $PromptDirectory | Out-Null
         Copy-Item -LiteralPath (Join-Path $RepoRoot "prompts\default-system.md") -Destination $PromptPath -Force
+        Copy-Item -LiteralPath (Join-Path $RepoRoot "prompts\agent-policy.md") -Destination $AgentPromptPath -Force
 
         $ClaudeConfigDirectory = $env:CLAUDE_CONFIG_DIR
         if ([string]::IsNullOrWhiteSpace($ClaudeConfigDirectory)) {
@@ -121,6 +125,7 @@ try {
     Write-Host "installed: $InstalledBinary"
     & (Join-Path $InstallDirectory "crack.cmd") --version
     Write-Host "system prompt: $PromptPath"
+    Write-Host "cross-agent policy: $AgentPromptPath"
     Write-Host "Korean output style: $ClaudeConfigDirectory\output-styles\fluent-korean.md"
     Write-Host "Run: crack"
     Write-Host "Edit the built-in system block: crack-system"

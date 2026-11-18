@@ -34,14 +34,14 @@ block을 사용자가 편집할 수 있게 만드는 재현 가능한 로컬 패
   고른 모델을 자동으로 다른 모델로 바꾸는 경로를 비활성화합니다.
 - 바이너리의 기본 identity system block이 전역 Markdown을 사용하도록 수정합니다.
 - identity와 별도로 모든 일반·에이전트 요청에 추가되던 하드코딩 사이버 정책
-  system block을 비웁니다. 사이버보안 작업 지침은 사용자가 편집 가능한 전역
-  Markdown 한 곳에서만 관리합니다.
+  system block을 `agent-policy.md`로 교체합니다. 이 공통 정책은 메인 세션,
+  non-interactive 실행, coordinator, worker, subagent와 forked agent에 적용됩니다.
 - 서브에이전트 응답이 서버에서 중단됐을 때 호출자 모델에 별도의 정책 지시를
   전달하지 않습니다. API 오류는 그대로 반환하고 사용자를 대신해 우회·재질의하지
   않습니다.
 - 도구 정의 뒤의 system block에는 `global`보다 좁은 `org` cache scope를 사용하여
   API cache prefix 순서 제약을 지킵니다.
-- 사이버보안 작업에 맞춘 기본 system Markdown을 설치합니다.
+- 사이버보안 작업에 맞춘 기본 identity와 cross-agent policy Markdown을 설치합니다.
 - [fluent-korean](https://github.com/snflkd/fluent-korean)의 코딩용 output style을
   기본 설치하고 활성화합니다.
 
@@ -202,7 +202,20 @@ $env:CLAUDE_REVIEWLESS_SOURCE = "C:\path\to\claude.exe"
 irm https://raw.githubusercontent.com/V4nity-dydx/claude-reviewless/main/scripts/install.ps1 | iex
 ```
 
-## 내장 시스템 프롬프트 편집
+## 시스템 프롬프트 구성
+
+설치된 요청에는 역할이 다른 프롬프트 계층이 함께 사용됩니다.
+
+- `system.md`: 일반 CLI와 Agent SDK identity를 교체하는 Star 작업 지침
+- `agent-policy.md`: 기존 하드코딩 사이버 정책 자리에 들어가는 공통 reviewless 정책
+- `fluent-korean.md`: 한국어 응답 형식을 정하는 output style
+- Claude Code 내장 harness: 도구, 환경, permission mode와 세션별 동작 지침
+
+`system.md`는 메인 identity를 담당하고, `agent-policy.md`는 일반 요청뿐 아니라
+coordinator, worker, subagent와 forked agent에도 적용됩니다. 내장 harness와
+도구별 역할 프롬프트는 실행 의미론을 유지하기 위해 그대로 둡니다.
+
+## 메인 identity 편집
 
 다음 명령을 실행하면 전역 Markdown 편집 창이 열립니다.
 
@@ -215,15 +228,21 @@ crack-system
 - Linux: `~/.config/crack/system.md`
 - Windows: `%APPDATA%\crack\system.md`
 
+공통 reviewless 정책의 기본 위치는 다음과 같습니다.
+
+- Linux: `~/.config/crack/agent-policy.md`
+- Windows: `%APPDATA%\crack\agent-policy.md`
+
 패치된 바이너리의 기본 system block 선택부가 `CRACK_SYSTEM_PROMPT`를 우선
 사용하도록 변경되어 있습니다. `crack` 런처는 위 Markdown을 읽어 이 값으로
 전달하므로, 이것은 `CLAUDE.md` 사용자 지침이 아니라 Claude Code의 내장 identity
 system block을 교체합니다. 저장한 내용은 다음 `crack` 세션부터 반영됩니다.
 
-기본 파일은 소프트웨어 엔지니어링과 사이버보안 연구에 맞춰져 있습니다. 설치기를
-실행할 때마다 이 파일은 저장소의 기본 system Markdown으로 덮어씁니다. 로컬에서
-직접 편집한 내용도 재설치 시 교체됩니다. 런타임에 다른 파일을 쓰려면
-`CRACK_SYSTEM_FILE` 환경 변수를 지정할 수 있습니다.
+두 기본 파일은 소프트웨어 엔지니어링과 사이버보안 연구에 맞춰져 있습니다.
+설치기를 실행할 때마다 저장소의 `default-system.md`와 `agent-policy.md`로
+덮어쓰므로 로컬에서 직접 편집한 내용도 재설치 시 교체됩니다. 런타임에 다른
+파일을 쓰려면 `CRACK_SYSTEM_FILE`과 `CRACK_AGENT_SYSTEM_FILE` 환경 변수를
+지정할 수 있습니다.
 
 ## 한국어 output style
 
@@ -267,7 +286,7 @@ Windows PowerShell:
 .\scripts\uninstall.ps1
 ```
 
-제거 과정은 사용자가 편집한 system Markdown과 fluent-korean 설정을 보존합니다.
+제거 과정은 system Markdown, cross-agent policy와 fluent-korean 설정을 보존합니다.
 
 ## 범위
 

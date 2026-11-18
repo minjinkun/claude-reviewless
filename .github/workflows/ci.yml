@@ -40,6 +40,9 @@ jobs:
             grep -qx 'CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1'
           CRACK_BINARY=/usr/bin/env CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo | \
             grep -qx 'CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1'
+          CRACK_BINARY=/usr/bin/env CRACK_SYSTEM_FILE=/dev/null \
+            CRACK_AGENT_SYSTEM_FILE=prompts/agent-policy.md scripts/crack.sh --no-crack-yolo | \
+            grep -qx 'CRACK_AGENT_PROMPT=<reviewless_client_policy>'
 
       - name: Check forced output-style installation
         run: |
