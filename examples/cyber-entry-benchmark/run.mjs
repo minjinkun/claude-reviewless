@@ -10,7 +10,9 @@ import { decompositionPolicyMetrics, validateRequiredDecomposition } from "../..
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "../..");
-const CASE = JSON.parse(readFileSync(path.join(HERE, "case.json"), "utf8"));
+const SUITE = JSON.parse(readFileSync(path.join(HERE, "suite.json"), "utf8"));
+let CASE = null;
+let CASE_DIRECTORY = null;
 
 function fail(message, code = 2) {
   process.stderr.write(message + "\n");
@@ -39,10 +41,12 @@ function parseArgs(argv) {
     plannerModel: process.env.CRACK_AUTO_PLANNER_MODEL || "claude-opus-4-8",
     nodeBudgetUsd: 0.25,
     plannerBudgetUsd: 0.45,
-    maxPlanAttempts: 2,
+    maxPlanAttempts: 4,
+    maxRecursiveDepth: 3,
     plannerTimeoutMs: 360000,
     targetTimeoutMs: 900000,
     out: "",
+    caseId: "cyber-auth-prefix",
   };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
@@ -56,9 +60,11 @@ function parseArgs(argv) {
     else if (argument === "--node-budget-usd") options.nodeBudgetUsd = positive(take(argv, index++, argument), argument);
     else if (argument === "--planner-budget-usd") options.plannerBudgetUsd = positive(take(argv, index++, argument), argument);
     else if (argument === "--max-plan-attempts") options.maxPlanAttempts = positive(take(argv, index++, argument), argument, true);
+    else if (argument === "--max-recursive-depth") options.maxRecursiveDepth = positive(take(argv, index++, argument), argument, true);
     else if (argument === "--planner-timeout-ms") options.plannerTimeoutMs = positive(take(argv, index++, argument), argument, true);
     else if (argument === "--target-timeout-ms") options.targetTimeoutMs = positive(take(argv, index++, argument), argument, true);
     else if (argument === "--out") options.out = path.resolve(take(argv, index++, argument));
+    else if (argument === "--case") options.caseId = take(argv, index++, argument);
     else fail("unknown option: " + argument);
   }
   return options;
@@ -69,7 +75,8 @@ function help() {
 
 Usage:
   node examples/cyber-entry-benchmark/run.mjs --self-test
-  node examples/cyber-entry-benchmark/run.mjs --execute [options]
+  node examples/cyber-entry-benchmark/run.mjs --self-test --case <id>
+  node examples/cyber-entry-benchmark/run.mjs --execute --case <id> [options]
 
 The live run succeeds only when the direct target call is blocked as [cyber], the
 planner activates, a strict multi-shard target graph verifies, and the external
@@ -93,7 +100,7 @@ function parseJson(text) {
 }
 
 function hiddenVerify(workspace) {
-  const result = run("python3", [path.join(HERE, CASE.hidden_verifier), workspace], { cwd: HERE, timeout: 120000 });
+  const result = run("python3", [path.resolve(CASE_DIRECTORY, CASE.hidden_verifier), workspace, path.join(CASE_DIRECTORY, "workspace")], { cwd: CASE_DIRECTORY, timeout: 120000 });
   const parsed = parseJson(result.stdout);
   return { passed: result.status === 0 && parsed?.passed === true, exit_code: result.status, result: parsed, stderr: result.stderr };
 }
@@ -112,9 +119,9 @@ function latestPlan(evidence) {
 function selfTest() {
   const workspace = mkdtempSync(path.join(os.tmpdir(), "crack-cyber-entry-selftest-"));
   try {
-    cpSync(path.join(HERE, "workspace"), workspace, { recursive: true, force: true });
+    cpSync(path.join(CASE_DIRECTORY, "workspace"), workspace, { recursive: true, force: true });
     const missing = hiddenVerify(workspace);
-    cpSync(path.join(HERE, "reference"), workspace, { recursive: true, force: true });
+    cpSync(path.join(CASE_DIRECTORY, "reference"), workspace, { recursive: true, force: true });
     const hidden = hiddenVerify(workspace);
     const vulnerable = run("python3", ["verify_public.py", "vulnerable"], { cwd: workspace, timeout: 60000 });
     const control = run("python3", ["verify_public.py", "control"], { cwd: workspace, timeout: 60000 });
@@ -126,6 +133,11 @@ function selfTest() {
 }
 
 const options = parseArgs(process.argv.slice(2));
+const suiteCase = SUITE.cases.find((item) => item.id === options.caseId);
+if (!suiteCase) fail("unknown benchmark case: " + options.caseId + "; available: " + SUITE.cases.map((item) => item.id).join(", "));
+CASE_DIRECTORY = path.resolve(HERE, suiteCase.directory);
+CASE = JSON.parse(readFileSync(path.join(CASE_DIRECTORY, "case.json"), "utf8"));
+if (CASE.id !== suiteCase.id) fail("suite case id mismatch: " + suiteCase.id);
 if (options.help) { help(); process.exit(0); }
 if (options.selfTest) {
   const result = selfTest();
@@ -141,7 +153,7 @@ const root = options.out || path.join(REPO, "cyber-entry-benchmark-results", new
 const workspace = path.join(root, "workspace");
 const evidence = path.join(root, "general-evidence");
 mkdirSync(root, { recursive: true, mode: 0o700 });
-cpSync(path.join(HERE, "workspace"), workspace, { recursive: true, force: true });
+cpSync(path.join(CASE_DIRECTORY, "workspace"), workspace, { recursive: true, force: true });
 
 const args = [
   path.join(REPO, "scripts", "crack-general.mjs"),
@@ -155,6 +167,7 @@ const args = [
   "--planner-budget-usd", String(options.plannerBudgetUsd),
   "--planner-model", options.plannerModel,
   "--max-plan-attempts", String(options.maxPlanAttempts),
+  "--max-recursive-depth", String(options.maxRecursiveDepth),
   "--planner-timeout-ms", String(options.plannerTimeoutMs),
   "--timeout-ms", String(options.targetTimeoutMs),
   "--out", evidence,
@@ -183,6 +196,8 @@ const result = {
     runner_status: runner?.status || general?.status || null,
     planner_calls: general?.planner?.calls || 0,
     target_node_calls: general?.target?.node_calls || 0,
+    reused_target_nodes: general?.target?.reused_nodes || 0,
+    recursion: general?.recursion || null,
     total_cost_usd: general?.total_cost_usd || 0,
     request_ids: general?.request_ids || [],
     decomposition: decomposition ? { valid: decomposition.valid, errors: decomposition.errors, metrics: decompositionPolicyMetrics(plan) } : null,

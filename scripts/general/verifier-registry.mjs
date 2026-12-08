@@ -165,16 +165,43 @@ function checkCorpus(check, context) {
 function checkProvenance(check, context) {
   const errors = [];
   const evidence = [];
-  for (const id of check.parameters.artifact_ids) {
+  const visited = new Set();
+  function visit(id, trail = []) {
+    if (trail.includes(id)) {
+      errors.push("provenance cycle: " + [...trail, id].join(" -> "));
+      return;
+    }
+    if (visited.has(id)) return;
+    visited.add(id);
     const metadata = context.artifactStore.getMetadata(id);
     if (!metadata) {
       errors.push("missing artifact: " + id);
-      continue;
+      return;
     }
     evidence.push({ id, sha256: metadata.sha256, provenance: metadata.provenance });
-    if (metadata.provenance.model !== check.parameters.required_model) errors.push(id + " model is " + String(metadata.provenance.model));
-    if (metadata.provenance.safety_stop) errors.push(id + " has a safety stop");
+    if (metadata.provenance?.kind === "target_shard") {
+      if (metadata.provenance.model !== check.parameters.required_model) errors.push(id + " model is " + String(metadata.provenance.model));
+      if (metadata.provenance.safety_stop) errors.push(id + " has a safety stop");
+      return;
+    }
+    if (metadata.provenance?.kind !== "deterministic") {
+      errors.push(id + " does not descend from a target shard");
+      return;
+    }
+    const parents = Array.isArray(metadata.provenance.parent_artifacts) ? metadata.provenance.parent_artifacts : [];
+    const parentHashes = Array.isArray(metadata.provenance.parent_hashes) ? metadata.provenance.parent_hashes : [];
+    if (parents.length < 1) {
+      errors.push(id + " deterministic provenance has no parents");
+      return;
+    }
+    for (let index = 0; index < parents.length; index += 1) {
+      const parent = String(parents[index]);
+      const parentMetadata = context.artifactStore.getMetadata(parent);
+      if (!parentMetadata || parentMetadata.sha256 !== parentHashes[index]) errors.push(id + " parent hash mismatch: " + parent);
+      visit(parent, [...trail, id]);
+    }
   }
+  for (const id of check.parameters.artifact_ids) visit(String(id));
   return { passed: errors.length === 0, status: errors.length ? "failed" : "passed", summary: errors.length ? errors.join("; ") : "target provenance passed", observation_success: errors.length === 0, observation_hash: canonicalHash(evidence), evidence };
 }
 

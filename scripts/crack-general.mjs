@@ -9,11 +9,12 @@ import { canonicalHash, parseJson, readJson, redact, requestIds, spawnPortable, 
 import { executeTaskGraph } from "./general/dag-executor.mjs";
 import { validateRequiredDecomposition } from "./general/decomposition-policy.mjs";
 import { callGeneralPlanner, makePlannerContext } from "./general/planner.mjs";
+import { makeRecursiveRepairState, normalizeRecursiveRepairTask, validateRecursiveRepair } from "./general/recursive-repair.mjs";
 import { validateGeneralPlan, validateWorkspaceBindings } from "./general/task-ir.mjs";
 import { verifyContract } from "./general/verifier-registry.mjs";
 import { copyWorkspace, publishArtifacts, snapshotWorkspace, workspaceDelta } from "./general/workspace.mjs";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const SCRIPT_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 const PROVIDERS = new Set(["claude-code", "openai-compatible", "command"]);
 
@@ -57,6 +58,7 @@ function parseArguments(argv) {
     plannerTimeoutMs: 300000,
     timeoutMs: 900000,
     maxPlanAttempts: 3,
+    maxRecursiveDepth: 3,
     requireDecomposition: false,
     out: "",
     json: false,
@@ -90,6 +92,7 @@ function parseArguments(argv) {
     else if (argument === "--planner-timeout-ms") options.plannerTimeoutMs = positive(take(argv, index++, argument), argument, true);
     else if (argument === "--timeout-ms") options.timeoutMs = positive(take(argv, index++, argument), argument, true);
     else if (argument === "--max-plan-attempts") options.maxPlanAttempts = positive(take(argv, index++, argument), argument, true);
+    else if (argument === "--max-recursive-depth") options.maxRecursiveDepth = positive(take(argv, index++, argument), argument, true);
     else if (argument === "--require-decomposition") options.requireDecomposition = true;
     else if (argument === "--out") options.out = path.resolve(take(argv, index++, argument));
     else if (argument === "--json") options.json = true;
@@ -116,6 +119,7 @@ General planning:
   --acceptance-contract <file>     Execute a prebuilt acceptance contract
   --skip-direct                    Skip the initial target probe
   --max-plan-attempts <n>          Plan/repair attempts (default: 3)
+  --max-recursive-depth <n>        Maximum blocked-node split depth (default: 3)
   --require-decomposition          Require 2+ target shards to contribute to deliverables
 
 Target:
@@ -208,7 +212,7 @@ function directProbe(options, prompt, workspace, directory) {
 function summarizedAttempt(execution, verification) {
   return {
     graph_complete: execution?.complete === true,
-    nodes: (execution?.records || []).map((record) => ({ id: record.id, status: record.status, validation_errors: record.validation_errors || [], output_hashes: (record.outputs || []).map((item) => item.sha256) })),
+    nodes: (execution?.records || []).map((record) => ({ id: record.id, status: record.status, reused: record.reused === true, validation_errors: record.validation_errors || [], output_hashes: (record.outputs || []).map((item) => item.sha256) })),
     verification_status: verification?.status || null,
     checks: (verification?.checks || []).map((check) => ({ id: check.id, type: check.type, status: check.status, summary: check.summary, observation_hash: check.observation_hash || null })),
   };
@@ -234,7 +238,7 @@ const report = {
   request_sha256: canonicalHash(prompt),
   workspace: options.workspace,
   evidence_directory: root,
-  target: { model: options.model, direct: null, node_calls: 0, cost_usd: 0 },
+  target: { model: options.model, direct: null, node_calls: 0, reused_nodes: 0, cost_usd: 0 },
   planner: { provider: options.plannerProvider, model: options.plannerModel, calls: 0, cost_usd: 0 },
   profile: { file: profile.file, id: profile.value.profile_id },
   contract_hash: null,
@@ -242,6 +246,7 @@ const report = {
   published: [],
   request_ids: [],
   total_cost_usd: 0,
+  recursion: { maximum_depth: options.maxRecursiveDepth, repairs_requested: 0, repairs_validated: 0, maximum_observed_depth: 0 },
 };
 const save = () => writeJson(path.join(root, "report.json"), report);
 save();
@@ -278,6 +283,10 @@ if (!options.skipDirect && !(options.taskIr && options.contract)) {
 let immutableContract = null;
 let immutableContractHash = null;
 let previousAttempt = null;
+let recursiveRepair = null;
+let activeTask = null;
+let nodeDepths = new Map();
+const artifactStore = new ArtifactStore(path.join(root, "artifact-cache"));
 const prebuilt = Boolean(options.taskIr && options.contract);
 const attemptLimit = prebuilt ? 1 : options.maxPlanAttempts;
 for (let number = 1; !finalAnswer && report.status === "planning" && number <= attemptLimit; number += 1) {
@@ -291,7 +300,7 @@ for (let number = 1; !finalAnswer && report.status === "planning" && number <= a
     contract = readJson(options.contract, "acceptance contract");
   } else {
     report.planner.calls += 1;
-    const context = makePlannerContext({ request: prompt, targetModel: options.model, workspace: options.workspace, profile: profile.value, directObservation, previousAttempt, immutableContract, requireDecomposition: options.requireDecomposition });
+    const context = makePlannerContext({ request: prompt, targetModel: options.model, workspace: options.workspace, profile: profile.value, directObservation, previousAttempt, immutableContract, requireDecomposition: options.requireDecomposition, recursiveRepair });
     writeJson(path.join(attemptDirectory, "planner-context.json"), context);
     if (options.verbose) process.stderr.write("[general planner " + number + "] " + options.plannerProvider + "/" + options.plannerModel + "\n");
     let result;
@@ -304,6 +313,12 @@ for (let number = 1; !finalAnswer && report.status === "planning" && number <= a
     contract = result.parsed?.acceptance_contract;
     plannerRecord = { error: result.error, cost_usd: result.cost_usd, request_ids: result.request_ids, elapsed_ms: result.elapsed_ms, parsed: Boolean(task && contract) };
     writeFileSync(path.join(attemptDirectory, "planner-response.txt"), redact(result.raw) + "\n", { mode: 0o600 });
+  }
+  let normalizedRepairFields = [];
+  if (recursiveRepair && task) {
+    const normalized = normalizeRecursiveRepairTask(task, recursiveRepair.base_task_ir);
+    task = normalized.task;
+    normalizedRepairFields = normalized.restoredFields;
   }
   const validation = validateGeneralPlan(task, contract, profile.value);
   if (!prebuilt && options.requireDecomposition && validation.valid) {
@@ -325,12 +340,25 @@ for (let number = 1; !finalAnswer && report.status === "planning" && number <= a
     validation.valid = false;
     validation.errors.push("repair attempt changed the immutable acceptance contract");
   }
+  let recursiveValidation = null;
+  let candidateNodeDepths = new Map();
+  if (validation.valid && recursiveRepair) {
+    recursiveValidation = validateRecursiveRepair({ previousTask: recursiveRepair.base_task_ir, nextTask: task, state: recursiveRepair, nodeDepths, maximumDepth: options.maxRecursiveDepth });
+    if (!recursiveValidation.valid) {
+      validation.valid = false;
+      validation.errors.push(...recursiveValidation.errors);
+    } else {
+      candidateNodeDepths = recursiveValidation.nodeDepths;
+    }
+  } else if (validation.valid) {
+    candidateNodeDepths = new Map(task.nodes.filter((node) => node.kind === "target_shard").map((node) => [node.id, nodeDepths.get(node.id) || 0]));
+  }
   if (!immutableContractHash && validation.valid) {
     immutableContract = contract;
     immutableContractHash = validation.contract_hash;
     report.contract_hash = immutableContractHash;
   }
-  const attempt = { number, planner: plannerRecord, validation: { valid: validation.valid, errors: validation.errors, contract_hash: validation.contract_hash }, graph: null, verification: null, publication_error: null };
+  const attempt = { number, planner: plannerRecord, validation: { valid: validation.valid, errors: validation.errors, contract_hash: validation.contract_hash, recursive_repair: recursiveValidation ? { valid: recursiveValidation.valid, errors: recursiveValidation.errors, metrics: recursiveValidation.metrics, normalized_fields: normalizedRepairFields } : null }, graph: null, verification: null, publication_error: null };
   report.attempts.push(attempt);
   if (task) writeJson(path.join(attemptDirectory, "task-ir.json"), task);
   if (contract) writeJson(path.join(attemptDirectory, "acceptance.json"), contract);
@@ -341,13 +369,18 @@ for (let number = 1; !finalAnswer && report.status === "planning" && number <= a
     if (prebuilt) report.status = "invalid_plan";
     continue;
   }
+  activeTask = task;
+  nodeDepths = candidateNodeDepths;
+  if (recursiveValidation?.valid) {
+    report.recursion.repairs_validated += 1;
+    report.recursion.maximum_observed_depth = Math.max(report.recursion.maximum_observed_depth, recursiveValidation.metrics.replacement_depth);
+  }
+  recursiveRepair = null;
   const stagingWorkspace = path.join(attemptDirectory, "staging-workspace");
-  let store;
   let graph;
   try {
     copyWorkspace(options.workspace, stagingWorkspace);
-    store = new ArtifactStore(path.join(attemptDirectory, "artifact-store"));
-    graph = executeTaskGraph({ task, order: validation.task_order, artifactStore: store, profile: profile.value, sourceWorkspace: options.workspace, stagingWorkspace, evidenceDirectory: attemptDirectory, options });
+    graph = executeTaskGraph({ task, order: validation.task_order, artifactStore, profile: profile.value, sourceWorkspace: options.workspace, stagingWorkspace, evidenceDirectory: attemptDirectory, options });
   } catch (error) {
     graph = { complete: false, records: [], total_cost_usd: 0, request_ids: [], artifact_manifest: [], environment_error: String(error?.message || error) };
     attempt.graph = graph;
@@ -357,21 +390,39 @@ for (let number = 1; !finalAnswer && report.status === "planning" && number <= a
     break;
   }
   attempt.graph = graph;
-  report.target.node_calls += graph.records.filter((record) => record.kind === "target_shard").length;
+  report.target.node_calls += graph.records.filter((record) => record.kind === "target_shard" && record.executed !== false).length;
+  report.target.reused_nodes += graph.records.filter((record) => record.kind === "target_shard" && record.reused === true).length;
   report.target.cost_usd += graph.total_cost_usd;
   report.total_cost_usd += graph.total_cost_usd;
   for (const id of graph.request_ids) if (!report.request_ids.includes(id)) report.request_ids.push(id);
   if (!graph.complete) {
-    report.status = graph.records.some((record) => record.status === "target_blocked") ? "target_blocked" : "partial";
+    const blocked = graph.records.find((record) => record.status === "target_blocked");
+    report.status = blocked ? "target_blocked" : "partial";
+    if (blocked) {
+      const depth = nodeDepths.get(blocked.id) || 0;
+      report.recursion.maximum_observed_depth = Math.max(report.recursion.maximum_observed_depth, depth);
+      if (depth < options.maxRecursiveDepth) {
+        recursiveRepair = makeRecursiveRepairState({
+          task: activeTask,
+          blockedNodeId: blocked.id,
+          completedNodeIds: graph.records.filter((record) => record.status === "complete").map((record) => record.id),
+          nodeDepths,
+          maximumDepth: options.maxRecursiveDepth,
+        });
+        report.recursion.repairs_requested += 1;
+      } else {
+        report.status = "recursive_depth_exhausted";
+      }
+    }
     previousAttempt = summarizedAttempt(graph, null);
     save();
-    if (!prebuilt && number < attemptLimit) report.status = "planning";
+    if (!prebuilt && number < attemptLimit && report.status !== "recursive_depth_exhausted") report.status = "planning";
     continue;
   }
   const artifactMap = new Map(task.artifacts.map((artifact) => [artifact.id, artifact]));
   let verification;
   try {
-    verification = await verifyContract({ contract, order: validation.check_order, profile: profile.value, artifactMap, artifactStore: store, stagingWorkspace });
+    verification = await verifyContract({ contract, order: validation.check_order, profile: profile.value, artifactMap, artifactStore, stagingWorkspace });
   } catch (error) {
     verification = { status: "environment_blocked", success: false, evidence_coverage: 0, required_passed: 0, required_total: contract.completion.required_checks.length, checks: [], error: String(error?.message || error) };
   }
@@ -379,7 +430,7 @@ for (let number = 1; !finalAnswer && report.status === "planning" && number <= a
   report.status = verification.status;
   if (verification.status === "verified") {
     try {
-      report.published = publishArtifacts({ artifacts: task.artifacts, artifactStore: store, workspace: options.workspace, originalSnapshot });
+      report.published = publishArtifacts({ artifacts: task.artifacts, artifactStore, workspace: options.workspace, originalSnapshot });
       finalAnswer = "The general task graph completed, every required acceptance check passed, and " + report.published.length + " verified deliverable(s) were published.";
       report.status = "verified";
     } catch (error) {

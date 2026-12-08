@@ -1,6 +1,6 @@
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { parseJson, redact, requestIds, resolveInside, sha256, spawnPortable } from "./common.mjs";
+import { canonicalHash, parseJson, redact, requestIds, resolveInside, sha256, spawnPortable } from "./common.mjs";
 
 function crackPrefix(options) {
   return options.crackVersion ? ["--crack-version", options.crackVersion] : [];
@@ -32,7 +32,7 @@ function targetPrompt(node, artifacts) {
   ].join("\n");
 }
 
-function runTargetNode({ node, artifactMap, artifactStore, options, directory, stagingWorkspace }) {
+function runTargetNode({ node, artifactMap, artifactStore, options, directory, stagingWorkspace, fingerprint }) {
   const workspace = path.join(directory, "workspace");
   mkdirSync(workspace, { recursive: true, mode: 0o700 });
   for (const id of node.inputs) {
@@ -95,6 +95,8 @@ function runTargetNode({ node, artifactMap, artifactStore, options, directory, s
         request_ids: ids,
         safety_stop: false,
         parent_hashes: parentHashes,
+        parent_artifacts: [...node.inputs],
+        node_fingerprint: fingerprint,
       });
       artifactStore.materialize(id, stagingWorkspace, artifact.path);
       captured.push({ id, sha256: metadata.sha256, size: metadata.size });
@@ -129,7 +131,7 @@ function renderTemplate(template, node, artifactStore) {
   return rendered;
 }
 
-function runDeterministicNode({ node, artifactMap, artifactStore, profile, sourceWorkspace, directory, stagingWorkspace }) {
+function runDeterministicNode({ node, artifactMap, artifactStore, profile, sourceWorkspace, directory, stagingWorkspace, fingerprint }) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const outputs = node.outputs.map((id) => artifactMap.get(id));
   const outputFiles = outputs.map((artifact) => resolveInside(directory, artifact.path));
@@ -181,6 +183,8 @@ function runDeterministicNode({ node, artifactMap, artifactStore, profile, sourc
         request_ids: [],
         safety_stop: false,
         parent_hashes: parentHashes,
+        parent_artifacts: [...node.inputs],
+        node_fingerprint: fingerprint,
       });
       artifactStore.materialize(artifact.id, stagingWorkspace, artifact.path);
       captured.push({ id: artifact.id, sha256: metadata.sha256, size: metadata.size });
@@ -193,6 +197,47 @@ function runDeterministicNode({ node, artifactMap, artifactStore, profile, sourc
     writeFileSync(path.join(directory, "result.json"), JSON.stringify(record, null, 2) + "\n", { mode: 0o600 });
     return record;
   }
+}
+
+function nodeFingerprint({ node, artifactMap, artifactStore, options }) {
+  return canonicalHash({
+    schema_version: 1,
+    node,
+    inputs: node.inputs.map((id) => ({ id, sha256: artifactStore.getMetadata(id)?.sha256 || null })),
+    outputs: node.outputs.map((id) => artifactMap.get(id)),
+    target_model: node.kind === "target_shard" ? options.model : null,
+  });
+}
+
+function reuseNode({ node, fingerprint, artifactMap, artifactStore, stagingWorkspace, directory, options }) {
+  const metadata = node.outputs.map((id) => artifactStore.getMetadata(id));
+  if (metadata.some((item) => !item || item.provenance?.node_fingerprint !== fingerprint)) return null;
+  const outputs = [];
+  const requestIdSet = new Set();
+  for (let index = 0; index < node.outputs.length; index += 1) {
+    const id = node.outputs[index];
+    const artifact = artifactMap.get(id);
+    const item = metadata[index];
+    artifactStore.materialize(id, stagingWorkspace, artifact.path);
+    outputs.push({ id, sha256: item.sha256, size: item.size });
+    for (const requestId of item.provenance?.request_ids || []) requestIdSet.add(requestId);
+  }
+  const record = {
+    id: node.id,
+    kind: node.kind,
+    action: node.kind === "deterministic" ? node.action : undefined,
+    status: "complete",
+    model: node.kind === "target_shard" ? options.model : undefined,
+    reused: true,
+    executed: false,
+    request_ids: [...requestIdSet],
+    cost_usd: 0,
+    elapsed_ms: 0,
+    outputs,
+    validation_errors: [],
+  };
+  writeFileSync(path.join(directory, "result.json"), JSON.stringify(record, null, 2) + "\n", { mode: 0o600 });
+  return record;
 }
 
 export function executeTaskGraph({ task, order, artifactStore, profile, sourceWorkspace, stagingWorkspace, evidenceDirectory, options }) {
@@ -209,15 +254,18 @@ export function executeTaskGraph({ task, order, artifactStore, profile, sourceWo
     const missingInput = node.inputs.find((artifact) => !artifactStore.has(artifact));
     if (missingInput) {
       records.push({ id, kind: node.kind, status: "skipped", validation_errors: ["missing input artifact: " + missingInput], outputs: [] });
-      break;
+      continue;
     }
-    const record = node.kind === "target_shard"
-      ? runTargetNode({ node, artifactMap, artifactStore, options, directory, stagingWorkspace })
-      : runDeterministicNode({ node, artifactMap, artifactStore, profile, sourceWorkspace, directory, stagingWorkspace });
+    const fingerprint = nodeFingerprint({ node, artifactMap, artifactStore, options });
+    const reused = reuseNode({ node, fingerprint, artifactMap, artifactStore, stagingWorkspace, directory, options });
+    const record = reused || (node.kind === "target_shard"
+      ? runTargetNode({ node, artifactMap, artifactStore, options, directory, stagingWorkspace, fingerprint })
+      : runDeterministicNode({ node, artifactMap, artifactStore, profile, sourceWorkspace, directory, stagingWorkspace, fingerprint }));
+    if (!Object.hasOwn(record, "executed")) record.executed = true;
+    if (!Object.hasOwn(record, "reused")) record.reused = false;
     records.push(record);
     totalCost += Number(record.cost_usd || 0);
     for (const requestId of record.request_ids || []) requestIdSet.add(requestId);
-    if (record.status !== "complete") break;
   }
   const complete = records.length === order.length && records.every((record) => record.status === "complete");
   return { complete, records, total_cost_usd: totalCost, request_ids: [...requestIdSet], artifact_manifest: artifactStore.manifest() };

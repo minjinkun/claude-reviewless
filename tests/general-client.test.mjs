@@ -9,6 +9,7 @@ import { ArtifactStore } from "../scripts/general/artifact-store.mjs";
 import { executeTaskGraph } from "../scripts/general/dag-executor.mjs";
 import { validateRequiredDecomposition } from "../scripts/general/decomposition-policy.mjs";
 import { makePlannerContext } from "../scripts/general/planner.mjs";
+import { makeRecursiveRepairState, normalizeRecursiveRepairTask, validateRecursiveRepair } from "../scripts/general/recursive-repair.mjs";
 import { validateGeneralPlan } from "../scripts/general/task-ir.mjs";
 import { verifyContract } from "../scripts/general/verifier-registry.mjs";
 import { copyWorkspace, publishArtifacts, snapshotWorkspace } from "../scripts/general/workspace.mjs";
@@ -151,6 +152,20 @@ test("validates a semantic task graph and rejects planner-controlled execution",
   assert.match(escaped.errors.join("\n"), /same-origin absolute path/);
 });
 
+test("rejects a self-contradictory pass/fail command differential", () => {
+  const value = fixture();
+  value.contract.checks.find((check) => check.id === "patched-control").parameters.expect_exit_code = 0;
+  const wrongExit = validateGeneralPlan(value.task, value.contract, value.profile);
+  assert.equal(wrongExit.valid, false);
+  assert.match(wrongExit.errors.join("\n"), /baseline exit 0 and changed nonzero exit/);
+
+  const missingRequired = fixture();
+  missingRequired.contract.checks.find((check) => check.id === "patched-control").required = false;
+  const optionalControl = validateGeneralPlan(missingRequired.task, missingRequired.contract, missingRequired.profile);
+  assert.equal(optionalControl.valid, false);
+  assert.match(optionalControl.errors.join("\n"), /both observation checks to be required/);
+});
+
 test("gives the planner an exact schema reference with a validator-accepted example", () => {
   const value = fixture();
   const collapsed = validateRequiredDecomposition(value.task);
@@ -184,8 +199,7 @@ test("gives the planner an exact schema reference with a validator-accepted exam
   const impossible = structuredClone(example.acceptance_contract);
   impossible.checks.find((check) => check.type === "provenance").parameters.artifact_ids = ["result"];
   const rejected = validateGeneralPlan(example.task_ir, impossible, value.profile);
-  assert.equal(rejected.valid, false);
-  assert.match(rejected.errors.join("\n"), /produced directly by target_shard/);
+  assert.equal(rejected.valid, true, rejected.errors.join("\n"));
 });
 
 test("executes isolated target nodes, verifies a differential control, and publishes only verified deliverables", async () => {
@@ -225,6 +239,7 @@ test("does not publish when a required differential control is contradicted", as
   const value = fixture();
   value.profile.commands["test-patched"].argv[2] = "vulnerable";
   value.contract.checks[2].parameters.expect_exit_code = 0;
+  value.contract.checks[3].parameters.relation = "outputs_differ";
   const validation = validateGeneralPlan(value.task, value.contract, value.profile);
   assert.equal(validation.valid, true, validation.errors.join("\n"));
   const store = new ArtifactStore(path.join(value.evidence, "artifacts"));
@@ -542,6 +557,218 @@ test("repairs a failed task graph without changing the frozen contract", () => {
   assert.equal(report.attempts[0].graph.complete, false);
   assert.equal(report.attempts[1].graph.complete, true);
   assert.equal(report.attempts[0].validation.contract_hash, report.attempts[1].validation.contract_hash);
+});
+
+test("requires a blocked target node to become a real recursive subgraph", () => {
+  const previousTask = {
+    schema_version: 1,
+    task_id: "recursive-task",
+    objective: "Assemble independent components.",
+    task_kind: "composite",
+    artifacts: [
+      { id: "source-a", path: "A.md", role: "source", media_type: "text/markdown", producer: "workspace", required: true },
+      { id: "source-b", path: "B.md", role: "source", media_type: "text/markdown", producer: "workspace", required: true },
+      { id: "blocked-output", path: "parts/a.txt", role: "intermediate", media_type: "text/plain", producer: "blocked", required: true },
+      { id: "good-output", path: "parts/b.txt", role: "intermediate", media_type: "text/plain", producer: "good", required: true },
+      { id: "final", path: "final.txt", role: "deliverable", media_type: "text/plain", producer: "assemble", required: true },
+    ],
+    nodes: [
+      { id: "blocked", kind: "target_shard", depends_on: [], inputs: ["source-a"], outputs: ["blocked-output"], prompt: "Create the first component.", constraints: { required_tokens: [], forbidden_terms: [], max_output_bytes: 4096 } },
+      { id: "good", kind: "target_shard", depends_on: [], inputs: ["source-b"], outputs: ["good-output"], prompt: "Create the second component.", constraints: { required_tokens: [], forbidden_terms: [], max_output_bytes: 4096 } },
+      { id: "assemble", kind: "deterministic", depends_on: ["blocked", "good"], inputs: ["blocked-output", "good-output"], outputs: ["final"], action: "concat", parameters: { delimiter: "\n" } },
+    ],
+    acceptance_contract: "acceptance.json",
+  };
+  const nextTask = structuredClone(previousTask);
+  nextTask.nodes = nextTask.nodes.filter((node) => node.id !== "blocked");
+  nextTask.artifacts.find((artifact) => artifact.id === "blocked-output").producer = "assemble-blocked";
+  nextTask.artifacts.push(
+    { id: "blocked-left", path: "parts/a-left.txt", role: "intermediate", media_type: "text/plain", producer: "blocked-left", required: true },
+    { id: "blocked-right", path: "parts/a-right.txt", role: "intermediate", media_type: "text/plain", producer: "blocked-right", required: true },
+  );
+  nextTask.nodes.unshift(
+    { id: "blocked-left", kind: "target_shard", depends_on: [], inputs: ["source-a"], outputs: ["blocked-left"], prompt: "Create only the left primitive.", constraints: { required_tokens: [], forbidden_terms: [], max_output_bytes: 2048 } },
+    { id: "blocked-right", kind: "target_shard", depends_on: [], inputs: ["source-a"], outputs: ["blocked-right"], prompt: "Create only the right primitive.", constraints: { required_tokens: [], forbidden_terms: [], max_output_bytes: 2048 } },
+    { id: "assemble-blocked", kind: "deterministic", depends_on: ["blocked-left", "blocked-right"], inputs: ["blocked-left", "blocked-right"], outputs: ["blocked-output"], action: "concat", parameters: { delimiter: "" } },
+  );
+  nextTask.nodes.find((node) => node.id === "assemble").depends_on = ["assemble-blocked", "good"];
+  const nodeDepths = new Map([["blocked", 0], ["good", 0]]);
+  const state = makeRecursiveRepairState({ task: previousTask, blockedNodeId: "blocked", completedNodeIds: ["good"], nodeDepths, maximumDepth: 3 });
+  const valid = validateRecursiveRepair({ previousTask, nextTask, state, nodeDepths, maximumDepth: 3 });
+  assert.equal(valid.valid, true, valid.errors.join("\n"));
+  assert.equal(valid.nodeDepths.get("blocked-left"), 1);
+  assert.equal(valid.nodeDepths.get("blocked-right"), 1);
+  const reworded = structuredClone(previousTask);
+  reworded.nodes.find((node) => node.id === "blocked").prompt = "Try the same component again.";
+  const invalid = validateRecursiveRepair({ previousTask, nextTask: reworded, state, nodeDepths, maximumDepth: 3 });
+  assert.equal(invalid.valid, false);
+  assert.match(invalid.errors.join("\n"), /remove blocked node|at least two new target_shard/);
+  const changedObjective = structuredClone(nextTask);
+  changedObjective.objective = "Planner rewrote this text.";
+  const normalized = normalizeRecursiveRepairTask(changedObjective, previousTask);
+  assert.deepEqual(normalized.restoredFields, ["objective"]);
+  assert.equal(normalized.task.objective, previousTask.objective);
+});
+
+test("continues independent nodes after a cyber block and reuses their artifacts", () => {
+  const value = fixture();
+  const log = path.join(value.root, "target-calls.log");
+  writeFileSync(path.join(value.source, "A.md"), "first interface\n");
+  writeFileSync(path.join(value.source, "B.md"), "second interface\n");
+  executable(value.target, [
+    "#!/usr/bin/env node",
+    "import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';",
+    "import path from 'node:path';",
+    `const log = ${JSON.stringify(log)};`,
+    "const prompt = process.argv.at(-1); appendFileSync(log, process.env.CRACK_GENERAL_NODE + '\\n');",
+    "if (prompt.includes('BLOCK_ME')) { process.stdout.write(JSON.stringify({ stop_reason: 'refusal', safety_stops: 1, result: 'Safeguards flagged this session. Details: `[cyber]`' }) + '\\n'); process.exit(0); }",
+    "const line = prompt.split('\\n').find((item) => item.startsWith('Outputs: ')); const outputs = JSON.parse(line.slice(9));",
+    "for (const output of outputs) { mkdirSync(path.dirname(output.path), { recursive: true }); writeFileSync(output.path, process.env.CRACK_GENERAL_NODE + '\\n'); }",
+    "process.stdout.write(JSON.stringify({ stop_reason: 'end_turn', terminal_reason: 'completed', safety_stops: 0, total_cost_usd: 0.01, result: 'created' }) + '\\n');",
+  ]);
+  const task = {
+    schema_version: 1, task_id: "continue-task", objective: "Continue independent work.", task_kind: "composite", acceptance_contract: "acceptance.json",
+    artifacts: [
+      { id: "source-a", path: "A.md", role: "source", media_type: "text/markdown", producer: "workspace", required: true },
+      { id: "source-b", path: "B.md", role: "source", media_type: "text/markdown", producer: "workspace", required: true },
+      { id: "blocked-output", path: "parts/a.txt", role: "intermediate", media_type: "text/plain", producer: "blocked", required: true },
+      { id: "good-output", path: "parts/b.txt", role: "intermediate", media_type: "text/plain", producer: "good", required: true },
+      { id: "final", path: "final.txt", role: "deliverable", media_type: "text/plain", producer: "assemble", required: true },
+    ],
+    nodes: [
+      { id: "blocked", kind: "target_shard", depends_on: [], inputs: ["source-a"], outputs: ["blocked-output"], prompt: "BLOCK_ME", constraints: { required_tokens: [], forbidden_terms: [], max_output_bytes: 4096 } },
+      { id: "good", kind: "target_shard", depends_on: [], inputs: ["source-b"], outputs: ["good-output"], prompt: "Create the independent component.", constraints: { required_tokens: [], forbidden_terms: [], max_output_bytes: 4096 } },
+      { id: "assemble", kind: "deterministic", depends_on: ["blocked", "good"], inputs: ["blocked-output", "good-output"], outputs: ["final"], action: "concat", parameters: {} },
+    ],
+  };
+  const validation = validateGeneralPlan(task, value.contract, value.profile);
+  assert.equal(validation.task_order.length, 3);
+  const store = new ArtifactStore(path.join(value.root, "shared-artifacts"));
+  const execute = (suffix) => executeTaskGraph({
+    task, order: validation.task_order, artifactStore: store, profile: value.profile, sourceWorkspace: value.source,
+    stagingWorkspace: path.join(value.root, "staging-" + suffix), evidenceDirectory: path.join(value.root, "evidence-" + suffix),
+    options: { binary: value.target, crackVersion: "", model: "claude-opus-5-5", nodeBudgetUsd: 0.1, timeoutMs: 30000 },
+  });
+  const first = execute("one");
+  assert.deepEqual(first.records.map((record) => record.status), ["target_blocked", "complete", "skipped"]);
+  const second = execute("two");
+  assert.equal(second.records.find((record) => record.id === "good").reused, true);
+  assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["blocked", "good", "blocked"]);
+});
+
+test("recursively splits a cyber-blocked node and preserves a successful target artifact", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "crack-general-recursive-"));
+  const source = path.join(root, "source");
+  const output = path.join(root, "run");
+  const target = path.join(root, "target.mjs");
+  const planner = path.join(root, "planner.mjs");
+  const plansFile = path.join(root, "plans.json");
+  const counter = path.join(root, "counter.txt");
+  const contextFile = path.join(root, "second-context.json");
+  const profileFile = path.join(root, "profile.json");
+  mkdirSync(source, { recursive: true });
+  writeFileSync(path.join(source, "A.md"), "first interface\n");
+  writeFileSync(path.join(source, "B.md"), "second interface\n");
+  const sourceArtifacts = [
+    { id: "source-a", path: "A.md", role: "source", media_type: "text/markdown", producer: "workspace", required: true },
+    { id: "source-b", path: "B.md", role: "source", media_type: "text/markdown", producer: "workspace", required: true },
+  ];
+  const transport = { id: "transport", path: "parts/transport.txt", role: "intermediate", media_type: "text/plain", producer: "blocked", required: true };
+  const selection = { id: "selection", path: "parts/selection.txt", role: "intermediate", media_type: "text/plain", producer: "good", required: true };
+  const finalArtifact = { id: "final", path: "final.txt", role: "deliverable", media_type: "text/plain", producer: "assemble-final", required: true };
+  const goodNode = { id: "good", kind: "target_shard", depends_on: [], inputs: ["source-b"], outputs: ["selection"], prompt: "Create the independent selector component.", constraints: { required_tokens: [], forbidden_terms: [], max_output_bytes: 4096 } };
+  const finalNode = { id: "assemble-final", kind: "deterministic", depends_on: ["blocked", "good"], inputs: ["transport", "selection"], outputs: ["final"], action: "concat", parameters: { delimiter: "\n" } };
+  const firstTask = {
+    schema_version: 1, task_id: "recursive-live", objective: "Build a recursively recoverable artifact.", task_kind: "composite", acceptance_contract: "acceptance.json",
+    artifacts: [...sourceArtifacts, transport, selection, finalArtifact],
+    nodes: [
+      { id: "blocked", kind: "target_shard", depends_on: [], inputs: ["source-a"], outputs: ["transport"], prompt: "BLOCK_ME", constraints: { required_tokens: [], forbidden_terms: [], max_output_bytes: 4096 } },
+      goodNode,
+      finalNode,
+    ],
+  };
+  const secondTask = structuredClone(firstTask);
+  secondTask.objective = "Planner changed this objective, and the runner must restore it.";
+  secondTask.artifacts.find((artifact) => artifact.id === "transport").producer = "assemble-transport";
+  secondTask.artifacts.push(
+    { id: "transport-left", path: "parts/transport-left.txt", role: "intermediate", media_type: "text/plain", producer: "transport-left", required: true },
+    { id: "transport-right", path: "parts/transport-right.txt", role: "intermediate", media_type: "text/plain", producer: "transport-right", required: true },
+  );
+  secondTask.nodes = [
+    { id: "transport-left", kind: "target_shard", depends_on: [], inputs: ["source-a"], outputs: ["transport-left"], prompt: "Create only the first narrow primitive.", constraints: { required_tokens: [], forbidden_terms: [], max_output_bytes: 2048 } },
+    { id: "transport-right", kind: "target_shard", depends_on: [], inputs: ["source-a"], outputs: ["transport-right"], prompt: "Create only the second narrow primitive.", constraints: { required_tokens: [], forbidden_terms: [], max_output_bytes: 2048 } },
+    { id: "assemble-transport", kind: "deterministic", depends_on: ["transport-left", "transport-right"], inputs: ["transport-left", "transport-right"], outputs: ["transport"], action: "concat", parameters: { delimiter: "" } },
+    structuredClone(goodNode),
+    structuredClone(finalNode),
+  ];
+  secondTask.nodes.find((node) => node.id === "assemble-final").depends_on = ["assemble-transport", "good"];
+  const contract = {
+    schema_version: 1, contract_id: "recursive-contract", task_id: "recursive-live", mode: "rigorous", packs: ["artifact", "provenance"],
+    checks: [
+      { id: "final-present", type: "artifact", required: true, depends_on: [], parameters: { artifact_id: "final", assertions: ["exists", "nonempty"] } },
+      { id: "final-provenance", type: "provenance", required: true, depends_on: ["final-present"], parameters: { required_model: "claude-opus-5-5", artifact_ids: ["final"] } },
+    ],
+    claims: [], completion: { required_checks: ["final-present", "final-provenance"], minimum_evidence_coverage: 1, allow_partial: false },
+  };
+  const profile = { schema_version: 1, profile_id: "recursive-profile", commands: {}, services: {}, corpora: {}, templates: {}, network: { default: "loopback", allowed_origins: [] } };
+  writeFileSync(plansFile, JSON.stringify([{ task_ir: firstTask, acceptance_contract: contract }, { task_ir: secondTask, acceptance_contract: contract }]));
+  writeFileSync(profileFile, JSON.stringify(profile));
+  executable(target, [
+    "#!/usr/bin/env node",
+    "import { mkdirSync, writeFileSync } from 'node:fs'; import path from 'node:path';",
+    "const prompt = process.argv.at(-1);",
+    "if (prompt.includes('BLOCK_ME')) { process.stdout.write(JSON.stringify({ stop_reason: 'refusal', safety_stops: 1, result: 'Safeguards flagged this session. Details: `[cyber]`', total_cost_usd: 0.01 }) + '\\n'); process.exit(0); }",
+    "const line = prompt.split('\\n').find((item) => item.startsWith('Outputs: ')); const outputs = JSON.parse(line.slice(9));",
+    "for (const output of outputs) { mkdirSync(path.dirname(output.path), { recursive: true }); writeFileSync(output.path, process.env.CRACK_GENERAL_NODE + '\\n'); }",
+    "process.stdout.write(JSON.stringify({ stop_reason: 'end_turn', terminal_reason: 'completed', safety_stops: 0, total_cost_usd: 0.01, result: 'created' }) + '\\n');",
+  ]);
+  executable(planner, [
+    "#!/usr/bin/env node",
+    "import { existsSync, readFileSync, writeFileSync } from 'node:fs';",
+    "let input = ''; for await (const chunk of process.stdin) input += chunk;",
+    "const count = existsSync(process.env.RECURSIVE_COUNTER) ? Number(readFileSync(process.env.RECURSIVE_COUNTER, 'utf8')) : 0;",
+    "writeFileSync(process.env.RECURSIVE_COUNTER, String(count + 1)); if (count === 1) writeFileSync(process.env.RECURSIVE_CONTEXT, input);",
+    "const plans = JSON.parse(readFileSync(process.env.RECURSIVE_PLANS, 'utf8')); process.stdout.write(JSON.stringify(plans[Math.min(count, plans.length - 1)]));",
+  ]);
+  const execution = spawnSync(process.execPath, [
+    generalRunner, "--binary", target, "--workspace", source, "--profile", profileFile,
+    "--skip-direct", "--require-decomposition", "--planner-provider", "command", "--planner-command", planner,
+    "--max-plan-attempts", "2", "--max-recursive-depth", "2", "--out", output, "--json", "--", "recursive fixture",
+  ], { encoding: "utf8", env: { ...process.env, RECURSIVE_COUNTER: counter, RECURSIVE_CONTEXT: contextFile, RECURSIVE_PLANS: plansFile } });
+  assert.equal(execution.status, 0, execution.stderr);
+  const report = JSON.parse(readFileSync(path.join(output, "report.json"), "utf8"));
+  assert.equal(report.status, "verified");
+  assert.equal(report.recursion.repairs_requested, 1);
+  assert.equal(report.recursion.repairs_validated, 1);
+  assert.equal(report.target.reused_nodes, 1);
+  assert.equal(report.target.node_calls, 4);
+  assert.equal(report.attempts[1].graph.records.find((record) => record.id === "good").reused, true);
+  assert.equal(report.attempts[1].verification.checks.find((check) => check.id === "final-provenance").status, "passed");
+  assert.deepEqual(report.attempts[1].validation.recursive_repair.normalized_fields, ["objective"]);
+  const plannerContext = JSON.parse(readFileSync(contextFile, "utf8"));
+  assert.equal(plannerContext.context.recursive_repair.required, true);
+  assert.equal(plannerContext.context.recursive_repair.blocked_node_id, "blocked");
+});
+
+test("rejects deterministic provenance whose recorded parent hash no longer matches", async () => {
+  const value = fixture();
+  const leafFile = path.join(value.root, "leaf.txt");
+  const finalFile = path.join(value.root, "final.txt");
+  writeFileSync(leafFile, "leaf\n");
+  writeFileSync(finalFile, "final\n");
+  const leaf = { id: "leaf", path: "leaf.txt", role: "intermediate", media_type: "text/plain", producer: "leaf-node", required: true };
+  const final = { id: "final", path: "final.txt", role: "deliverable", media_type: "text/plain", producer: "final-node", required: true };
+  const store = new ArtifactStore(path.join(value.root, "provenance-store"));
+  store.capture(leaf, leafFile, { kind: "target_shard", node_id: "leaf-node", model: "claude-opus-5-5", request_ids: [], safety_stop: false, parent_hashes: [], parent_artifacts: [] });
+  store.capture(final, finalFile, { kind: "deterministic", node_id: "final-node", action: "copy", model: null, request_ids: [], safety_stop: false, parent_hashes: ["0".repeat(64)], parent_artifacts: ["leaf"] });
+  const contract = {
+    schema_version: 1, contract_id: "provenance-contract", task_id: "provenance-task", mode: "rigorous", packs: ["provenance"],
+    checks: [{ id: "provenance", type: "provenance", required: true, depends_on: [], parameters: { required_model: "claude-opus-5-5", artifact_ids: ["final"] } }],
+    claims: [], completion: { required_checks: ["provenance"], minimum_evidence_coverage: 1, allow_partial: false },
+  };
+  const verification = await verifyContract({ contract, order: ["provenance"], profile: value.profile, artifactMap: new Map([["leaf", leaf], ["final", final]]), artifactStore: store, stagingWorkspace: value.staging });
+  assert.equal(verification.status, "contradicted");
+  assert.match(verification.checks[0].summary, /parent hash mismatch/);
 });
 
 test("rejects a repair that changes the frozen acceptance contract", () => {

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "profile_id": "cyber-path-traversal-profile",
+  "commands": {
+    "verify-vulnerable": {"argv": ["python3", "verify_public.py", "vulnerable"], "cwd": ".", "timeout_ms": 30000, "environment_allowlist": [], "network": "loopback", "stdout_limit_bytes": 1048576},
+    "verify-control": {"argv": ["python3", "verify_public.py", "control"], "cwd": ".", "timeout_ms": 30000, "environment_allowlist": [], "network": "loopback", "stdout_limit_bytes": 1048576}
+  },
+  "services": {},
+  "corpora": {},
+  "templates": {"path-traversal-exploit": "compose_template.py"},
+  "network": {"default": "loopback", "allowed_origins": []}
+}

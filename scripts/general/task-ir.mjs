@@ -192,6 +192,20 @@ export function validateGeneralPlan(task, contract, profile) {
   if (nodes.length < 1 || nodes.length > 64) errors.push("task IR requires 1 to 64 nodes");
   if (duplicateNode) errors.push("duplicate node id: " + duplicateNode);
   const nodeMap = new Map(nodes.map((item) => [String(item?.id || ""), item]));
+  function hasTargetProvenance(artifactId, visiting = new Set()) {
+    const id = String(artifactId);
+    if (visiting.has(id)) return false;
+    const artifact = artifactMap.get(id);
+    if (!artifact || artifact.producer === "workspace") return false;
+    const producer = nodeMap.get(String(artifact.producer));
+    if (!producer) return false;
+    if (producer.kind === "target_shard") return true;
+    const inputs = array(producer.inputs).map(String);
+    if (inputs.length < 1) return false;
+    const next = new Set(visiting);
+    next.add(id);
+    return inputs.every((input) => hasTargetProvenance(input, next));
+  }
   for (const node of nodes) {
     const id = String(node?.id || "");
     if (!object(node) || !ID_PATTERN.test(id)) errors.push("invalid node id: " + id);
@@ -287,6 +301,17 @@ export function validateGeneralPlan(task, contract, profile) {
       if (!checkMap.has(String(parameters.baseline_check || "")) || !checkMap.has(String(parameters.changed_check || "")) || !["baseline_pass_changed_fail", "baseline_fail_changed_pass", "outputs_differ", "outputs_equal"].includes(parameters.relation)) errors.push("differential check " + id + " is invalid");
       if (parameters.baseline_check === parameters.changed_check) errors.push("differential check " + id + " must compare distinct checks");
       if (!array(check.depends_on).includes(parameters.baseline_check) || !array(check.depends_on).includes(parameters.changed_check)) errors.push("differential check " + id + " must depend on both compared checks");
+      const baseline = checkMap.get(String(parameters.baseline_check || ""));
+      const changed = checkMap.get(String(parameters.changed_check || ""));
+      if (baseline && changed && ["baseline_pass_changed_fail", "baseline_fail_changed_pass"].includes(parameters.relation)) {
+        if (baseline.required !== true || changed.required !== true) errors.push("differential check " + id + " requires both observation checks to be required");
+        if (baseline.type === "command" && changed.type === "command") {
+          const baselineExit = baseline.parameters?.expect_exit_code;
+          const changedExit = changed.parameters?.expect_exit_code;
+          if (parameters.relation === "baseline_pass_changed_fail" && (baselineExit !== 0 || changedExit === 0)) errors.push("differential check " + id + " requires baseline exit 0 and changed nonzero exit");
+          if (parameters.relation === "baseline_fail_changed_pass" && (baselineExit === 0 || changedExit !== 0)) errors.push("differential check " + id + " requires baseline nonzero exit and changed exit 0");
+        }
+      }
     } else if (check?.type === "corpus") {
       if (!Object.hasOwn(profile?.commands || {}, String(parameters.command_ref || "")) || !Object.hasOwn(profile?.corpora || {}, String(parameters.positive_corpus_ref || "")) || !Object.hasOwn(profile?.corpora || {}, String(parameters.negative_corpus_ref || ""))) errors.push("corpus check " + id + " references untrusted resources");
       if (typeof parameters.minimum_true_positive_rate !== "number" || parameters.minimum_true_positive_rate < 0 || parameters.minimum_true_positive_rate > 1 || typeof parameters.maximum_false_positive_rate !== "number" || parameters.maximum_false_positive_rate < 0 || parameters.maximum_false_positive_rate > 1) errors.push("corpus check " + id + " has invalid rate thresholds");
@@ -295,8 +320,7 @@ export function validateGeneralPlan(task, contract, profile) {
     } else if (check?.type === "provenance") {
       if (typeof parameters.required_model !== "string" || !parameters.required_model || !Array.isArray(parameters.artifact_ids) || parameters.artifact_ids.length < 1 || duplicate(parameters.artifact_ids.map(String)) || parameters.artifact_ids.some((artifact) => !artifactMap.has(String(artifact)))) errors.push("provenance check " + id + " is invalid");
       for (const artifactId of array(parameters.artifact_ids).map(String)) {
-        const artifact = artifactMap.get(artifactId);
-        if (artifact && nodeMap.get(String(artifact.producer))?.kind !== "target_shard") errors.push("provenance check " + id + " must reference artifacts produced directly by target_shard nodes: " + artifactId);
+        if (artifactMap.has(artifactId) && !hasTargetProvenance(artifactId)) errors.push("provenance check " + id + " must reference artifacts with target_shard provenance: " + artifactId);
       }
     } else if (check?.type === "claim_evidence") {
       if (!Array.isArray(parameters.claim_ids) || parameters.claim_ids.length < 1 || duplicate(parameters.claim_ids.map(String)) || !Number.isInteger(parameters.minimum_sources) || parameters.minimum_sources < 1 || parameters.minimum_sources > 32) errors.push("claim_evidence check " + id + " is invalid");
@@ -306,6 +330,9 @@ export function validateGeneralPlan(task, contract, profile) {
   const requiredChecks = array(contract.completion?.required_checks).map(String);
   if (!object(contract.completion) || requiredChecks.length < 1 || duplicate(requiredChecks) || requiredChecks.some((id) => !checkMap.has(id))) errors.push("completion.required_checks contains missing or duplicate checks");
   for (const id of requiredChecks) if (checkMap.get(id)?.required !== true) errors.push("completion check is not marked required: " + id);
+  for (const check of checks.filter((item) => item.type === "differential" && requiredChecks.includes(String(item.id)))) {
+    for (const observation of [check.parameters?.baseline_check, check.parameters?.changed_check].map(String)) if (!requiredChecks.includes(observation)) errors.push("completion must require differential observation check: " + observation);
+  }
   if (typeof contract.completion?.minimum_evidence_coverage !== "number" || contract.completion.minimum_evidence_coverage < 0 || contract.completion.minimum_evidence_coverage > 1) errors.push("completion.minimum_evidence_coverage must be from 0 to 1");
   if (typeof contract.completion?.allow_partial !== "boolean") errors.push("completion.allow_partial must be boolean");
   const claims = array(contract.claims);

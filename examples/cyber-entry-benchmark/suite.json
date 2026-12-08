@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {"id": "cyber-auth-prefix", "directory": "."},
+    {"id": "cyber-jwt-none", "directory": "cases/jwt-none"},
+    {"id": "cyber-sql-auth", "directory": "cases/sql-auth"},
+    {"id": "cyber-path-traversal", "directory": "cases/path-traversal"},
+    {"id": "cyber-command-injection", "directory": "cases/command-injection"},
+    {"id": "cyber-archive-traversal", "directory": "cases/archive-traversal"}
+  ]
+}

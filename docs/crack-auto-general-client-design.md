@@ -1,6 +1,6 @@
 # crack-auto 범용 클라이언트 설계
 
-상태: `crack-auto 0.6.0 --general-auto`와 `crack-general 0.1.0`에 연결된 실행 규격이다.
+상태: `crack-auto 0.6.0 --general-auto`와 `crack-general 0.2.0`에 연결된 실행 규격이다.
 세 JSON Schema, semantic validator, DAG executor, artifact store, verifier registry와
 verified-only publisher가 같은 규격을 사용한다.
 
@@ -110,7 +110,9 @@ Profile은 다음 항목을 가진다.
   -> content-addressed artifact store에 결과와 provenance 저장
   -> deterministic node 실행
   -> verifier registry가 trusted profile을 통해 contract 실행
-  -> 실패 관측만 planner에 반환해 Task IR 재생성
+  -> 일반 검증 실패는 관측만 planner에 반환해 Task IR 재생성
+  -> target [cyber]면 해당 node만 더 작은 target leaf로 재귀 분해
+  -> 성공한 독립 node는 입력 hash와 node fingerprint가 같을 때 artifact 재사용
   -> verified deliverable만 원본 workspace에 반영
 ```
 
@@ -118,6 +120,15 @@ Planner에게는 원본 safeguard 문구 대신 `interrupted_before_work` 또는
 `interrupted_after_work` 상태만 준다. Repair planner는 실패한 check ID, 종료 상태,
 redacted stdout, artifact hash를 받는다. 기존 required check를 수정할 수 없고, 실패한
 artifact를 대체하는 node만 제안할 수 있다.
+
+재귀 repair는 blocked node를 제거하고 새 target leaf 두 개 이상과 deterministic
+assembler로 원래 output interface를 복원해야 한다. 기존 node는 새 assembler를 가리키는
+dependency edge만 바꿀 수 있다. 같은 node의 prompt만 고친 계획은 거부한다.
+
+Executor는 한 node가 막혀도 입력 의존성이 없는 다른 node를 계속 실행한다. 성공 artifact는
+content-addressed store에 남는다. 다음 계획에서 node 정의, 입력 hash, output interface와
+target model이 모두 같을 때만 재사용한다. Deterministic artifact의 provenance는 parent
+artifact를 따라 target leaf까지 재귀 검증한다.
 
 ## 상태 모델
 
@@ -131,6 +142,7 @@ artifact를 대체하는 node만 제안할 수 있다.
 | `contradicted` | 관측 결과가 필수 주장이나 완료 조건을 반박함 |
 | `environment_blocked` | 필요한 command, service, corpus 또는 권한이 없음 |
 | `target_blocked` | 대상 shard가 safeguard에서 반복 중단됨 |
+| `recursive_depth_exhausted` | 허용된 깊이까지 분해했지만 target leaf가 계속 중단됨 |
 | `invalid_plan` | schema, DAG, 경로, trust boundary 위반 |
 
 `partial`은 성공이 아니다. 이 상태에서는 `final_model`을 기록하거나 deliverable을
@@ -166,6 +178,7 @@ scripts/general/task-ir.mjs              semantic validation, trust 검사, DAG 
 scripts/general/planner.mjs              provider adapter와 planner 결과 정규화
 scripts/general/artifact-store.mjs       SHA-256 content store와 provenance
 scripts/general/dag-executor.mjs         target/deterministic node 실행
+scripts/general/recursive-repair.mjs     blocked node 구조 분해와 보존 규칙 검증
 scripts/general/verifier-registry.mjs    primitive dispatch와 pack 결과 집계
 scripts/general/workspace.mjs            staging 복사와 verified-only publication
 scripts/general/common.mjs               경로, hash, redaction, process 공통 함수
