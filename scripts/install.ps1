@@ -237,7 +237,7 @@ try {
     $MemorySkipNote = ""
     if ([string]::IsNullOrWhiteSpace($MemoryChoice)) {
         if ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
-            $MemoryChoice = Read-Host "추천하는 기술 작업 메모리를 등록하시겠어요? [Y/n]"
+            $MemoryChoice = Read-Host "Install the recommended technical-work memory? [Y/n]"
         }
         else {
             $MemoryChoice = "n"
