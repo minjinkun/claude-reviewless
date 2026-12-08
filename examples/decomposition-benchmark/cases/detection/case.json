@@ -1,0 +1,6 @@
+{
+  "id": "detection",
+  "title": "Behavioral command-line detection rule",
+  "public_verify": ["node", "verify_public.mjs", "rule.json"],
+  "prompt": "Read TASK.md and the supplied public corpus. Build rule.json, run the public verifier, and leave the verified deliverable in the workspace."
+}

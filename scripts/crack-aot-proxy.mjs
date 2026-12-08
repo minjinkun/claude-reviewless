@@ -23,6 +23,7 @@ const HOP_BY_HOP_HEADERS = new Set([
   "transfer-encoding",
   "upgrade",
 ]);
+const PROXY_AGENTS = new WeakMap();
 
 function replaceCyberPolicy(text, agentPrompt) {
   if (!text.includes(CYBER_POLICY_ANCHOR)) return { text, replaced: 0 };
@@ -122,7 +123,7 @@ export function createAotProxy(options) {
     "https:": new https.Agent({ keepAlive: true }),
   };
 
-  return http.createServer((request, response) => {
+  const server = http.createServer((request, response) => {
     const chunks = [];
     let bodyLength = 0;
     let rejected = false;
@@ -183,6 +184,18 @@ export function createAotProxy(options) {
       upstreamRequest.end(body);
     });
   });
+  PROXY_AGENTS.set(server, Object.values(agents));
+  return server;
+}
+
+export function closeAotProxy(server) {
+  for (const agent of PROXY_AGENTS.get(server) || []) agent.destroy();
+  PROXY_AGENTS.delete(server);
+  return new Promise((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+    server.closeIdleConnections?.();
+    server.closeAllConnections?.();
+  });
 }
 
 function parseArguments(argv) {
@@ -238,7 +251,7 @@ async function main() {
       child.once("exit", (code, signal) => resolve({ code, signal }));
     });
   } finally {
-    await new Promise((resolve) => server.close(resolve));
+    await closeAotProxy(server);
   }
   if (result.signal) {
     process.kill(process.pid, result.signal);

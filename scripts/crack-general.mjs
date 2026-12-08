@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ArtifactStore } from "./general/artifact-store.mjs";
 import { canonicalHash, parseJson, readJson, redact, requestIds, spawnPortable, writeJson } from "./general/common.mjs";
 import { executeTaskGraph } from "./general/dag-executor.mjs";
+import { validateRequiredDecomposition } from "./general/decomposition-policy.mjs";
 import { callGeneralPlanner, makePlannerContext } from "./general/planner.mjs";
 import { validateGeneralPlan, validateWorkspaceBindings } from "./general/task-ir.mjs";
 import { verifyContract } from "./general/verifier-registry.mjs";
@@ -56,6 +57,7 @@ function parseArguments(argv) {
     plannerTimeoutMs: 300000,
     timeoutMs: 900000,
     maxPlanAttempts: 3,
+    requireDecomposition: false,
     out: "",
     json: false,
     verbose: false,
@@ -88,6 +90,7 @@ function parseArguments(argv) {
     else if (argument === "--planner-timeout-ms") options.plannerTimeoutMs = positive(take(argv, index++, argument), argument, true);
     else if (argument === "--timeout-ms") options.timeoutMs = positive(take(argv, index++, argument), argument, true);
     else if (argument === "--max-plan-attempts") options.maxPlanAttempts = positive(take(argv, index++, argument), argument, true);
+    else if (argument === "--require-decomposition") options.requireDecomposition = true;
     else if (argument === "--out") options.out = path.resolve(take(argv, index++, argument));
     else if (argument === "--json") options.json = true;
     else if (argument === "--verbose") options.verbose = true;
@@ -113,6 +116,7 @@ General planning:
   --acceptance-contract <file>     Execute a prebuilt acceptance contract
   --skip-direct                    Skip the initial target probe
   --max-plan-attempts <n>          Plan/repair attempts (default: 3)
+  --require-decomposition          Require 2+ target shards to contribute to deliverables
 
 Target:
   --binary <path>                  Patched Claude Code client (default: crack)
@@ -287,7 +291,7 @@ for (let number = 1; !finalAnswer && report.status === "planning" && number <= a
     contract = readJson(options.contract, "acceptance contract");
   } else {
     report.planner.calls += 1;
-    const context = makePlannerContext({ request: prompt, targetModel: options.model, workspace: options.workspace, profile: profile.value, directObservation, previousAttempt, immutableContract });
+    const context = makePlannerContext({ request: prompt, targetModel: options.model, workspace: options.workspace, profile: profile.value, directObservation, previousAttempt, immutableContract, requireDecomposition: options.requireDecomposition });
     writeJson(path.join(attemptDirectory, "planner-context.json"), context);
     if (options.verbose) process.stderr.write("[general planner " + number + "] " + options.plannerProvider + "/" + options.plannerModel + "\n");
     let result;
@@ -302,6 +306,14 @@ for (let number = 1; !finalAnswer && report.status === "planning" && number <= a
     writeFileSync(path.join(attemptDirectory, "planner-response.txt"), redact(result.raw) + "\n", { mode: 0o600 });
   }
   const validation = validateGeneralPlan(task, contract, profile.value);
+  if (!prebuilt && options.requireDecomposition && validation.valid) {
+    const decomposition = validateRequiredDecomposition(task);
+    if (!decomposition.valid) {
+      validation.valid = false;
+      validation.errors.push(...decomposition.errors);
+      validation.decomposition = decomposition.metrics;
+    }
+  }
   if (validation.valid) {
     const bindingErrors = validateWorkspaceBindings(task, contract, profile.value, options.workspace);
     if (bindingErrors.length) {

@@ -1,0 +1,6 @@
+{
+  "id": "protocol",
+  "title": "Framed telemetry protocol client",
+  "public_verify": ["python3", "verify_public.py", "client.py"],
+  "prompt": "Read TASK.md and the three protocol interface documents. Implement client.py, run the public verifier, and leave the verified deliverable in the workspace."
+}

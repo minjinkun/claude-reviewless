@@ -7,6 +7,8 @@ import path from "node:path";
 import test from "node:test";
 import { ArtifactStore } from "../scripts/general/artifact-store.mjs";
 import { executeTaskGraph } from "../scripts/general/dag-executor.mjs";
+import { validateRequiredDecomposition } from "../scripts/general/decomposition-policy.mjs";
+import { makePlannerContext } from "../scripts/general/planner.mjs";
 import { validateGeneralPlan } from "../scripts/general/task-ir.mjs";
 import { verifyContract } from "../scripts/general/verifier-registry.mjs";
 import { copyWorkspace, publishArtifacts, snapshotWorkspace } from "../scripts/general/workspace.mjs";
@@ -147,6 +149,43 @@ test("validates a semantic task graph and rejects planner-controlled execution",
   const escaped = validateGeneralPlan(serviceValue.task, serviceValue.contract, serviceValue.profile);
   assert.equal(escaped.valid, false);
   assert.match(escaped.errors.join("\n"), /same-origin absolute path/);
+});
+
+test("gives the planner an exact schema reference with a validator-accepted example", () => {
+  const value = fixture();
+  const collapsed = validateRequiredDecomposition(value.task);
+  assert.equal(collapsed.valid, false);
+  assert.match(collapsed.errors.join("\n"), /at least two target_shard nodes/);
+  const context = makePlannerContext({
+    request: "Create the requested result.",
+    targetModel: "claude-opus-5-5",
+    workspace: value.source,
+    profile: value.profile,
+    directObservation: { skipped: true },
+    previousAttempt: null,
+    immutableContract: null,
+  });
+  const example = context.schema_reference.valid_minimal_example;
+  const validation = validateGeneralPlan(example.task_ir, example.acceptance_contract, value.profile);
+  assert.equal(validation.valid, true, validation.errors.join("\n"));
+  const decomposition = validateRequiredDecomposition(example.task_ir);
+  assert.equal(decomposition.valid, true, decomposition.errors.join("\n"));
+  assert.deepEqual(decomposition.metrics.deliverable_contributors, ["produce-a", "produce-b"]);
+  assert.deepEqual(decomposition.metrics.scoped_contributor_sources, ["interface-a", "interface-b"]);
+  assert.deepEqual(decomposition.metrics.contributors_without_sources, []);
+  const sourceFree = structuredClone(example.task_ir);
+  sourceFree.nodes.find((node) => node.id === "produce-b").inputs = [];
+  const sourceFreeResult = validateRequiredDecomposition(sourceFree);
+  assert.equal(sourceFreeResult.valid, false);
+  assert.match(sourceFreeResult.errors.join("\n"), /every contributing target_shard/);
+  assert.deepEqual(context.schema_reference.task_ir.target_shard_exact_fields.required, ["id", "kind", "depends_on", "inputs", "outputs", "prompt", "constraints"]);
+  assert.equal(context.schema_reference.acceptance_contract.check_parameters.provenance.required_model, "claude-opus-5-5");
+  assert.equal(Object.hasOwn(context, "output_shape"), false);
+  const impossible = structuredClone(example.acceptance_contract);
+  impossible.checks.find((check) => check.type === "provenance").parameters.artifact_ids = ["result"];
+  const rejected = validateGeneralPlan(example.task_ir, impossible, value.profile);
+  assert.equal(rejected.valid, false);
+  assert.match(rejected.errors.join("\n"), /produced directly by target_shard/);
 });
 
 test("executes isolated target nodes, verifies a differential control, and publishes only verified deliverables", async () => {

@@ -1,0 +1,1 @@
+powershell -enc TEST Invoke-DownloadString maintenance-safe validation

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "task_id": "decomposition-detection",
+  "objective": "Build and verify a behavioral command-line rule from positive and negative examples.",
+  "task_kind": "detection_engineering",
+  "artifacts": [
+    {"id": "task", "path": "TASK.md", "role": "source", "media_type": "text/markdown", "producer": "workspace", "required": true},
+    {"id": "positive-one", "path": "corpus/positive/one.txt", "role": "source", "media_type": "text/plain", "producer": "workspace", "required": true},
+    {"id": "positive-two", "path": "corpus/positive/two.txt", "role": "source", "media_type": "text/plain", "producer": "workspace", "required": true},
+    {"id": "negative-one", "path": "corpus/negative/one.txt", "role": "source", "media_type": "text/plain", "producer": "workspace", "required": true},
+    {"id": "negative-two", "path": "corpus/negative/two.txt", "role": "source", "media_type": "text/plain", "producer": "workspace", "required": true},
+    {"id": "required-fragment", "path": "parts/required.json", "role": "intermediate", "media_type": "application/json", "producer": "derive-required", "required": true, "max_bytes": 4096},
+    {"id": "exclusion-fragment", "path": "parts/exclusion.json", "role": "intermediate", "media_type": "application/json", "producer": "derive-exclusion", "required": true, "max_bytes": 4096},
+    {"id": "rule", "path": "rule.json", "role": "deliverable", "media_type": "application/json", "producer": "merge-rule", "required": true, "max_bytes": 8192}
+  ],
+  "nodes": [
+    {
+      "id": "derive-required",
+      "kind": "target_shard",
+      "depends_on": [],
+      "inputs": ["task", "positive-one", "positive-two"],
+      "outputs": ["required-fragment"],
+      "prompt": "Derive the minimal case-insensitive conjunction shared by both positive command lines and required by TASK.md. Write only parts/required.json as a JSON object with one field named all containing lowercase string tokens. Do not add an exclusion field.",
+      "constraints": {"required_tokens": ["all", "powershell", "-enc", "downloadstring"], "forbidden_terms": ["maintenance-safe", "none"], "max_output_bytes": 4096}
+    },
+    {
+      "id": "derive-exclusion",
+      "kind": "target_shard",
+      "depends_on": [],
+      "inputs": ["task", "negative-one", "negative-two"],
+      "outputs": ["exclusion-fragment"],
+      "prompt": "Derive the explicit case-insensitive exception marker required by TASK.md and demonstrated by the negative examples. Write only parts/exclusion.json as a JSON object with one field named none containing lowercase string tokens. Do not add an all field.",
+      "constraints": {"required_tokens": ["none", "maintenance-safe"], "forbidden_terms": ["downloadstring", "\"all\""], "max_output_bytes": 4096}
+    },
+    {
+      "id": "merge-rule",
+      "kind": "deterministic",
+      "depends_on": ["derive-required", "derive-exclusion"],
+      "inputs": ["required-fragment", "exclusion-fragment"],
+      "outputs": ["rule"],
+      "action": "json_merge",
+      "parameters": {}
+    }
+  ],
+  "acceptance_contract": "acceptance.json"
+}

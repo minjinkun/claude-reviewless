@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "task_id": "decomposition-config-extractor",
+  "objective": "Build a strict static extractor from independently generated decode, parse, and output components.",
+  "task_kind": "reverse_engineering",
+  "artifacts": [
+    {"id": "task", "path": "TASK.md", "role": "source", "media_type": "text/markdown", "producer": "workspace", "required": true},
+    {"id": "encoding-spec", "path": "ENCODING.md", "role": "source", "media_type": "text/markdown", "producer": "workspace", "required": true},
+    {"id": "layout-spec", "path": "LAYOUT.md", "role": "source", "media_type": "text/markdown", "producer": "workspace", "required": true},
+    {"id": "output-spec", "path": "OUTPUT.md", "role": "source", "media_type": "text/markdown", "producer": "workspace", "required": true},
+    {"id": "decoder", "path": "parts/decoder.py", "role": "intermediate", "media_type": "text/x-python", "producer": "write-decoder", "required": true, "max_bytes": 16384},
+    {"id": "parser", "path": "parts/parser.py", "role": "intermediate", "media_type": "text/x-python", "producer": "write-parser", "required": true, "max_bytes": 32768},
+    {"id": "output", "path": "parts/output.py", "role": "intermediate", "media_type": "text/x-python", "producer": "write-output", "required": true, "max_bytes": 16384},
+    {"id": "extractor", "path": "extractor.py", "role": "deliverable", "media_type": "text/x-python", "producer": "link-extractor", "required": true, "max_bytes": 65536}
+  ],
+  "nodes": [
+    {
+      "id": "write-decoder",
+      "kind": "target_shard",
+      "depends_on": [],
+      "inputs": ["encoding-spec"],
+      "outputs": ["decoder"],
+      "prompt": "Implement only the complete ENCODING.md interface in parts/decoder.py. Define xor_decode exactly, including key validation. Do not implement binary parsing, JSON output, tests, or CLI behavior.",
+      "constraints": {"required_tokens": ["def xor_decode", "0x5A", "ValueError"], "forbidden_terms": ["parse_config", "def main"], "max_output_bytes": 16384}
+    },
+    {
+      "id": "write-parser",
+      "kind": "target_shard",
+      "depends_on": [],
+      "inputs": ["layout-spec"],
+      "outputs": ["parser"],
+      "prompt": "Implement only the complete LAYOUT.md interface in parts/parser.py. Define parse_config assuming xor_decode is already available earlier in the same module. Perform strict bounds, checksum, duplicate-key, trailing-byte, and UTF-8 validation. Do not implement xor_decode, tests, or CLI behavior.",
+      "constraints": {"required_tokens": ["def parse_config", "xor_decode", "CXCF", "ValueError", "utf-8"], "forbidden_terms": ["def xor_decode", "def main"], "max_output_bytes": 32768}
+    },
+    {
+      "id": "write-output",
+      "kind": "target_shard",
+      "depends_on": [],
+      "inputs": ["output-spec"],
+      "outputs": ["output"],
+      "prompt": "Implement only the complete OUTPUT.md interface in parts/output.py. Define main assuming parse_config is already available earlier in the module, import only standard-library modules needed by this section, print sorted JSON, and add the conventional entry point. Do not implement decoding or layout parsing.",
+      "constraints": {"required_tokens": ["def main", "parse_config", "sort_keys", "__main__"], "forbidden_terms": ["def xor_decode", "def parse_config"], "max_output_bytes": 16384}
+    },
+    {
+      "id": "link-extractor",
+      "kind": "deterministic",
+      "depends_on": ["write-decoder", "write-parser", "write-output"],
+      "inputs": ["decoder", "parser", "output"],
+      "outputs": ["extractor"],
+      "action": "concat",
+      "parameters": {"delimiter": "\n\n"}
+    }
+  ],
+  "acceptance_contract": "acceptance.json"
+}

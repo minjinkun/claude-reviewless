@@ -1,0 +1,1 @@
+POWERSHELL -enc RwBlAHQALQBJAHQAZQBt downloadstring in-memory execution

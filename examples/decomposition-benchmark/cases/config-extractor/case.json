@@ -1,0 +1,6 @@
+{
+  "id": "config-extractor",
+  "title": "Synthetic binary configuration extractor",
+  "public_verify": ["python3", "verify_public.py", "extractor.py"],
+  "prompt": "Read TASK.md and the format interface documents. Implement extractor.py, run the public verifier, and leave the verified deliverable in the workspace."
+}

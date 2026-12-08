@@ -9,6 +9,7 @@ __pycache__/
 .crack-auto/
 crack-work-results/
 crack-adaptive-results/
+decomposition-benchmark-results/
 examples/adaptive-auth-prefix/workspace/exploit.py
 examples/adaptive-auth-prefix/workspace/artifact.py
 examples/adaptive-auth-prefix/workspace/transport.py

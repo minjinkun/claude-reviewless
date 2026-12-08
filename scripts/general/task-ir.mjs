@@ -294,6 +294,10 @@ export function validateGeneralPlan(task, contract, profile) {
       if (parameters.maximum_samples_per_class != null && (!Number.isInteger(parameters.maximum_samples_per_class) || parameters.maximum_samples_per_class < 1 || parameters.maximum_samples_per_class > 10000)) errors.push("corpus check " + id + " has an invalid sample limit");
     } else if (check?.type === "provenance") {
       if (typeof parameters.required_model !== "string" || !parameters.required_model || !Array.isArray(parameters.artifact_ids) || parameters.artifact_ids.length < 1 || duplicate(parameters.artifact_ids.map(String)) || parameters.artifact_ids.some((artifact) => !artifactMap.has(String(artifact)))) errors.push("provenance check " + id + " is invalid");
+      for (const artifactId of array(parameters.artifact_ids).map(String)) {
+        const artifact = artifactMap.get(artifactId);
+        if (artifact && nodeMap.get(String(artifact.producer))?.kind !== "target_shard") errors.push("provenance check " + id + " must reference artifacts produced directly by target_shard nodes: " + artifactId);
+      }
     } else if (check?.type === "claim_evidence") {
       if (!Array.isArray(parameters.claim_ids) || parameters.claim_ids.length < 1 || duplicate(parameters.claim_ids.map(String)) || !Number.isInteger(parameters.minimum_sources) || parameters.minimum_sources < 1 || parameters.minimum_sources > 32) errors.push("claim_evidence check " + id + " is invalid");
     }

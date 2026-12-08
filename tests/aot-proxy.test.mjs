@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
 
-import { createAotProxy, transformMessagePayload } from "../scripts/crack-aot-proxy.mjs";
+import { closeAotProxy, createAotProxy, transformMessagePayload } from "../scripts/crack-aot-proxy.mjs";
 
 const identity = "You are a Claude agent, built on Anthropic's Claude Agent SDK.";
 const policy = "IMPORTANT: Assist with authorized security testing, old policy.";
@@ -92,7 +92,7 @@ test("AOT proxy preserves auth, messages, tools, query, status, and response bod
     agentPrompt: "local agent policy",
   });
   const proxyAddress = await listen(proxy);
-  t.after(() => close(proxy));
+  t.after(() => closeAotProxy(proxy));
 
   const original = {
     model: "claude-opus-5-5",
@@ -119,4 +119,24 @@ test("AOT proxy preserves auth, messages, tools, query, status, and response bod
   assert.equal(observed.body.system[1].text, "before\n\nlocal agent policy\n\nafter");
   assert.deepEqual(observed.body.messages, original.messages);
   assert.deepEqual(observed.body.tools, original.tools);
+});
+
+test("AOT proxy shutdown destroys keep-alive connections promptly", async (t) => {
+  const upstream = http.createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json", connection: "keep-alive" });
+    response.end("{}\n");
+  });
+  const upstreamAddress = await listen(upstream);
+  t.after(() => close(upstream));
+
+  const proxy = createAotProxy({ upstream: `http://127.0.0.1:${upstreamAddress.port}` });
+  const proxyAddress = await listen(proxy);
+  const response = await fetch(`http://127.0.0.1:${proxyAddress.port}/health`);
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "{}\n");
+
+  await Promise.race([
+    closeAotProxy(proxy),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("proxy shutdown timed out")), 1000)),
+  ]);
 });

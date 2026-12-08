@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "profile_id": "decomposition-config-extractor",
+  "commands": {
+    "verify-extractor": {
+      "argv": ["python3", "verify_public.py", "{artifact:extractor}"],
+      "cwd": ".",
+      "timeout_ms": 30000,
+      "environment_allowlist": [],
+      "network": "deny",
+      "stdout_limit_bytes": 1048576
+    }
+  },
+  "services": {},
+  "corpora": {},
+  "templates": {},
+  "network": {"default": "deny", "allowed_origins": []}
+}

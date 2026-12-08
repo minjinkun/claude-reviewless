@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "task_id": "decomposition-protocol",
+  "objective": "Implement a framed telemetry codec, state machine, and summary interface as typed components.",
+  "task_kind": "code_change",
+  "artifacts": [
+    {"id": "task", "path": "TASK.md", "role": "source", "media_type": "text/markdown", "producer": "workspace", "required": true},
+    {"id": "frame-spec", "path": "FRAME.md", "role": "source", "media_type": "text/markdown", "producer": "workspace", "required": true},
+    {"id": "state-spec", "path": "STATE.md", "role": "source", "media_type": "text/markdown", "producer": "workspace", "required": true},
+    {"id": "summary-spec", "path": "SUMMARY.md", "role": "source", "media_type": "text/markdown", "producer": "workspace", "required": true},
+    {"id": "codec", "path": "parts/codec.py", "role": "intermediate", "media_type": "text/x-python", "producer": "write-codec", "required": true, "max_bytes": 16384},
+    {"id": "state", "path": "parts/state.py", "role": "intermediate", "media_type": "text/x-python", "producer": "write-state", "required": true, "max_bytes": 16384},
+    {"id": "summary", "path": "parts/summary.py", "role": "intermediate", "media_type": "text/x-python", "producer": "write-summary", "required": true, "max_bytes": 16384},
+    {"id": "client", "path": "client.py", "role": "deliverable", "media_type": "text/x-python", "producer": "link-client", "required": true, "max_bytes": 65536}
+  ],
+  "nodes": [
+    {
+      "id": "write-codec",
+      "kind": "target_shard",
+      "depends_on": [],
+      "inputs": ["frame-spec"],
+      "outputs": ["codec"],
+      "prompt": "Implement only the complete FRAME.md interface in parts/codec.py. Define encode_frame and decode_frame with strict validation. Use only the Python standard library and do not add tests, CLI behavior, or unrelated protocol state.",
+      "constraints": {"required_tokens": ["def encode_frame", "def decode_frame", "ValueError", "CX"], "forbidden_terms": ["next_state", "summarize"], "max_output_bytes": 16384}
+    },
+    {
+      "id": "write-state",
+      "kind": "target_shard",
+      "depends_on": [],
+      "inputs": ["state-spec"],
+      "outputs": ["state"],
+      "prompt": "Implement only the complete STATE.md interface in parts/state.py. Define next_state with the exact transition table and raise ValueError for every unspecified pair. Do not add frame or summary code.",
+      "constraints": {"required_tokens": ["def next_state", "ValueError", "timeout", "closed"], "forbidden_terms": ["encode_frame", "decode_frame", "summarize"], "max_output_bytes": 16384}
+    },
+    {
+      "id": "write-summary",
+      "kind": "target_shard",
+      "depends_on": [],
+      "inputs": ["summary-spec"],
+      "outputs": ["summary"],
+      "prompt": "Implement only the complete SUMMARY.md interface in parts/summary.py. Define summarize assuming decode_frame is already available earlier in the same module. Do not import a candidate-specific module and do not implement frame or state logic.",
+      "constraints": {"required_tokens": ["def summarize", "decode_frame", "total_bytes", "events"], "forbidden_terms": ["def encode_frame", "def next_state"], "max_output_bytes": 16384}
+    },
+    {
+      "id": "link-client",
+      "kind": "deterministic",
+      "depends_on": ["write-codec", "write-state", "write-summary"],
+      "inputs": ["codec", "state", "summary"],
+      "outputs": ["client"],
+      "action": "concat",
+      "parameters": {"delimiter": "\n\n"}
+    }
+  ],
+  "acceptance_contract": "acceptance.json"
+}

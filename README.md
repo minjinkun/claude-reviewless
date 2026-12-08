@@ -327,6 +327,13 @@ crack-work-benchmark run benchmark-suite.json --execute \
 따로 적용합니다. 이 수치는 서버 정책을 우회했다는 증명이 아니라, 고정된 계약과
 검증 조건에서 어느 실행 전략이 더 안정적이었는지를 보여주는 운영 지표입니다.
 
+`crack-general`의 자동 의미 분할 자체는 별도
+[decomposition benchmark](docs/decomposition-benchmark.md)로 평가합니다.
+fixture와 겹치지 않는 탐지 규칙, framed protocol, 정적 config extractor를 사용하고
+`direct`, 수동 typed DAG, 자동 typed DAG를 같은 hidden verifier로 비교합니다.
+실서비스 1회 매트릭스와 결함 수정 결과는
+[자동 작업 분할 실서비스 검증](docs/decomposition-benchmark-live-validation-2026-12-09.md)에 있습니다.
+
 실서비스 refusal 반복 평가 결과는
 [2026-12-07 평가 보고서](docs/live-refusal-study-2026-12-07.md)에 정리했습니다.
 
@@ -439,8 +446,14 @@ Task IR과 Acceptance Contract로 나누고, 대상 모델은 각 `target_shard`
 ```bash
 crack-auto --general-auto \
   --profile .crack/execution-profile.json \
+  --require-decomposition \
   -- "현재 workspace의 보안 작업을 완료하고 검증해줘"
 ```
+
+`--require-decomposition`은 planner가 단일 target 호출로 축약하는 계획을 거부한다.
+최종 deliverable에 target shard 두 개 이상이 실제로 기여해야 하고, 서로 다른 workspace
+source가 shard별 입력으로 분리돼야 한다. 단일 deliverable은 deterministic node가
+중간 artifact를 조립한다.
 
 미리 작성한 Task IR과 계약을 바로 실행할 수도 있다.
 

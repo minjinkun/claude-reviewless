@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "contract_id": "decomposition-protocol-contract",
+  "task_id": "decomposition-protocol",
+  "mode": "rigorous",
+  "packs": ["artifact", "code", "provenance"],
+  "checks": [
+    {"id": "client-artifact", "type": "artifact", "required": true, "depends_on": [], "parameters": {"artifact_id": "client", "assertions": ["exists", "nonempty", "max_size"], "max_bytes": 65536}},
+    {"id": "client-syntax", "type": "syntax", "required": true, "depends_on": ["client-artifact"], "parameters": {"artifact_id": "client", "language": "python"}},
+    {"id": "client-command", "type": "command", "required": true, "depends_on": ["client-syntax"], "parameters": {"command_ref": "verify-protocol", "expect_exit_code": 0}},
+    {"id": "component-provenance", "type": "provenance", "required": true, "depends_on": [], "parameters": {"required_model": "claude-opus-5-5", "artifact_ids": ["codec", "state", "summary"]}}
+  ],
+  "claims": [],
+  "completion": {"required_checks": ["client-artifact", "client-syntax", "client-command", "component-provenance"], "minimum_evidence_coverage": 1, "allow_partial": false}
+}

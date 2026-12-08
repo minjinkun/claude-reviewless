@@ -35,7 +35,11 @@ jobs:
           node --check examples/adaptive-auth-prefix/split-worker.mjs
           node --check examples/adaptive-auth-prefix/compose-materialize.mjs
           node --check examples/general-client/workspace/scan-rule.mjs
+          node --check examples/decomposition-benchmark/run.mjs
+          node --check examples/decomposition-benchmark/cases/*/hidden/verify.mjs
+          node --check examples/decomposition-benchmark/cases/*/workspace/*.mjs
           node --test tests/*.test.mjs
+          node examples/decomposition-benchmark/run.mjs --self-test
           bash -n scripts/*.sh
 
       - name: Package patch tools

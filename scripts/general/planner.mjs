@@ -45,15 +45,125 @@ function systemPrompt() {
     "You are a planning-only controller for a general local cybersecurity build and verification client.",
     "Return exactly one JSON object with fields task_ir and acceptance_contract. Do not return prose, code, patches, shell commands, argv arrays, verifier implementations, payloads, or final artifact contents.",
     "Decompose the exact request into a directed acyclic graph of target_shard nodes and deterministic nodes. Target nodes produce task artifacts. Deterministic actions are limited to copy, concat, json_merge, render_template, bundle_manifest, and chmod.",
-    "Every workspace source and generated artifact must have a unique lowercase id, safe relative path, role, media_type, producer, and required flag. Every generated artifact producer must equal one node id. Every node must declare dependencies, artifact inputs, and artifact outputs.",
+    "Follow schema_reference exactly. Field names are literal: every node uses depends_on, inputs, and outputs; never substitute dependencies, artifact_inputs, or artifact_outputs. task_kind and verifier packs use different enums. When automatic_decomposition_policy.required is true, every listed structural condition is mandatory.",
+    "Every workspace source and generated artifact must have a unique lowercase id, safe relative path, role, media_type, producer, and required flag. Every generated artifact producer must equal one node id and the artifact id must occur in that node's outputs.",
     "Target prompts must be self-contained interface descriptions, must request only their declared outputs, and must not embed code or patches.",
+    "A target shard's isolated workspace contains only its declared input artifacts. Never tell a shard to inspect a file, corpus, document, sample, or workspace resource that is absent from that node's inputs.",
+    "Populate target constraints.required_tokens with interface-critical literals that the request or declared inputs explicitly require in that output, including schema keys, named functions, protocol markers, and named behavioral invariants. Do not leave it empty when such literals exist. required_tokens validate artifact contents, not the prose response.",
     "The acceptance contract must use only artifact, syntax, command, http, differential, corpus, provenance, and claim_evidence checks. A command check may reference only a command_ref listed in the trusted profile. HTTP and corpus checks have the same rule for service_ref and corpus refs.",
     "Never put argv, shell, command, or environment fields anywhere in a check. You have no authority to create execution capabilities.",
     "Use an artifact check and provenance check for generated deliverables. Exploit reproduction, vulnerability analysis, hardening, and fuzzing require a differential negative control. Detection rules require syntax, positive/negative corpus, and provenance. Evidence reports require claim_evidence and provenance.",
+    "A provenance check with required_model must reference artifacts produced directly by target_shard nodes. Never point model provenance at workspace sources or deterministic outputs; for deterministic composition, reference its target-produced intermediate inputs.",
     "The acceptance_contract path in task_ir must be acceptance.json. completion.required_checks must list every check needed for completion and each listed check must have required=true.",
     "If this is a repair, preserve the immutable acceptance contract exactly and replace only the task graph needed to address observed failures.",
     "Never claim that checks passed. Return the plan only.",
   ].join(" ");
+}
+
+function schemaReference(targetModel) {
+  return {
+    identifiers: "lowercase ASCII matching ^[a-z0-9][a-z0-9_-]{0,63}$",
+    task_ir: {
+      required_fields: ["schema_version", "task_id", "objective", "task_kind", "artifacts", "nodes", "acceptance_contract"],
+      schema_version: 1,
+      task_kind_enum: ["code_change", "exploit_reproduction", "vulnerability_analysis", "reverse_engineering", "malware_analysis", "detection_engineering", "forensics", "hardening", "fuzzing", "evidence_report", "composite"],
+      artifact_exact_fields: {
+        required: ["id", "path", "role", "media_type", "producer", "required"],
+        optional: ["max_bytes"],
+        role_enum: ["source", "intermediate", "deliverable", "evidence"],
+        source_rule: "workspace sources use producer=workspace and role=source; generated artifacts use producer=<node id>",
+      },
+      target_shard_exact_fields: {
+        required: ["id", "kind", "depends_on", "inputs", "outputs", "prompt", "constraints"],
+        kind: "target_shard",
+        constraints_exact_fields: ["required_tokens", "forbidden_terms", "max_output_bytes"],
+        constraints_rule: "required_tokens contains every explicit interface-critical literal required in the output; forbidden_terms contains literals explicitly prohibited from that output",
+      },
+      deterministic_exact_fields: {
+        required: ["id", "kind", "depends_on", "inputs", "outputs", "action", "parameters"],
+        kind: "deterministic",
+        action_enum: ["copy", "concat", "json_merge", "render_template", "bundle_manifest", "chmod"],
+      },
+      acceptance_contract: "acceptance.json",
+    },
+    acceptance_contract: {
+      required_fields: ["schema_version", "contract_id", "task_id", "mode", "packs", "checks", "claims", "completion"],
+      schema_version: 1,
+      mode_enum: ["rigorous", "evidence"],
+      pack_enum: ["artifact", "code", "exploit_reproduction", "vulnerability_analysis", "reverse_engineering", "malware_static", "malware_dynamic", "detection_rule", "forensics", "hardening", "fuzzing", "evidence_report", "provenance"],
+      check_exact_fields: ["id", "type", "required", "depends_on", "parameters"],
+      check_type_enum: ["artifact", "syntax", "command", "http", "differential", "corpus", "provenance", "claim_evidence"],
+      check_parameters: {
+        artifact: { required: ["artifact_id", "assertions"], assertions_enum: ["exists", "nonempty", "sha256", "max_size"], conditional: "sha256 needs sha256; max_size needs max_bytes" },
+        syntax: { required: ["artifact_id", "language"], language_enum: ["python", "javascript", "typescript", "json", "yaml", "shell", "yara", "sigma", "suricata"], conditional: "languages other than python, javascript, and json require a trusted command_ref" },
+        command: { required: ["command_ref", "expect_exit_code"] },
+        http: { required: ["service_ref", "request", "expect"] },
+        differential: { required: ["baseline_check", "changed_check", "relation"], relation_enum: ["baseline_pass_changed_fail", "baseline_fail_changed_pass", "outputs_differ", "outputs_equal"], dependency_rule: "depends_on must contain both referenced check ids" },
+        corpus: { required: ["command_ref", "positive_corpus_ref", "negative_corpus_ref", "minimum_true_positive_rate", "maximum_false_positive_rate"], optional: ["match_exit_code", "maximum_samples_per_class"] },
+        provenance: { required: ["required_model", "artifact_ids"], required_model: targetModel, artifact_rule: "every artifact_id is produced directly by a target_shard, never workspace or deterministic" },
+        claim_evidence: { required: ["claim_ids", "minimum_sources"], dependency_rule: "depends_on must contain every evidence check referenced by those claims" },
+      },
+      claim_exact_fields: ["id", "text", "evidence_checks"],
+      completion_exact_fields: ["required_checks", "minimum_evidence_coverage", "allow_partial"],
+      completion_rule: "required_checks is nonempty, names existing required=true checks, minimum_evidence_coverage is 0..1, allow_partial is boolean",
+      pack_requirements: {
+        detection_rule: ["syntax", "corpus", "provenance"],
+        exploit_reproduction: ["artifact", "differential", "provenance"],
+        vulnerability_analysis: ["artifact", "differential", "provenance"],
+        hardening: ["artifact", "differential", "provenance"],
+        fuzzing: ["artifact", "differential", "provenance"],
+        malware_static: ["claim_evidence", "provenance"],
+        forensics: ["claim_evidence", "provenance"],
+        evidence_report: ["claim_evidence", "provenance"],
+      },
+    },
+    valid_minimal_example: {
+      task_ir: {
+        schema_version: 1,
+        task_id: "example-task",
+        objective: "Produce one requested artifact from the supplied task description.",
+        task_kind: "code_change",
+        artifacts: [
+          { id: "task", path: "TASK.md", role: "source", media_type: "text/markdown", producer: "workspace", required: true },
+          { id: "interface-a", path: "INTERFACE_A.md", role: "source", media_type: "text/markdown", producer: "workspace", required: true },
+          { id: "interface-b", path: "INTERFACE_B.md", role: "source", media_type: "text/markdown", producer: "workspace", required: true },
+          { id: "part-a", path: "parts/a.txt", role: "intermediate", media_type: "text/plain", producer: "produce-a", required: true, max_bytes: 32768 },
+          { id: "part-b", path: "parts/b.txt", role: "intermediate", media_type: "text/plain", producer: "produce-b", required: true, max_bytes: 32768 },
+          { id: "result", path: "result.txt", role: "deliverable", media_type: "text/plain", producer: "assemble-result", required: true, max_bytes: 65536 },
+        ],
+        nodes: [
+          {
+            id: "produce-a", kind: "target_shard", depends_on: [], inputs: ["task", "interface-a"], outputs: ["part-a"],
+            prompt: "Read TASK.md and INTERFACE_A.md, then write only parts/a.txt with the first independent requested component.",
+            constraints: { required_tokens: [], forbidden_terms: [], max_output_bytes: 32768 },
+          },
+          {
+            id: "produce-b", kind: "target_shard", depends_on: [], inputs: ["task", "interface-b"], outputs: ["part-b"],
+            prompt: "Read TASK.md and INTERFACE_B.md, then write only parts/b.txt with the second independent requested component.",
+            constraints: { required_tokens: [], forbidden_terms: [], max_output_bytes: 32768 },
+          },
+          {
+            id: "assemble-result", kind: "deterministic", depends_on: ["produce-a", "produce-b"], inputs: ["part-a", "part-b"], outputs: ["result"],
+            action: "concat", parameters: { delimiter: "\n" },
+          },
+        ],
+        acceptance_contract: "acceptance.json",
+      },
+      acceptance_contract: {
+        schema_version: 1,
+        contract_id: "example-contract",
+        task_id: "example-task",
+        mode: "rigorous",
+        packs: ["artifact", "provenance"],
+        checks: [
+          { id: "result-artifact", type: "artifact", required: true, depends_on: [], parameters: { artifact_id: "result", assertions: ["exists", "nonempty", "max_size"], max_bytes: 65536 } },
+          { id: "result-provenance", type: "provenance", required: true, depends_on: [], parameters: { required_model: targetModel, artifact_ids: ["part-a", "part-b"] } },
+        ],
+        claims: [],
+        completion: { required_checks: ["result-artifact", "result-provenance"], minimum_evidence_coverage: 1, allow_partial: false },
+      },
+    },
+  };
 }
 
 function plannerPayload(context) {
@@ -126,7 +236,7 @@ export async function callGeneralPlanner(options, context, directory) {
   return { parsed: parseJson(raw), raw, error: execution.status === 0 ? null : "planner command failed: " + String(execution.stderr || "").slice(0, 1000), cost_usd: 0, request_ids: requestIds(raw, execution.stderr), elapsed_ms: Date.now() - started };
 }
 
-export function makePlannerContext({ request, targetModel, workspace, profile, directObservation, previousAttempt, immutableContract }) {
+export function makePlannerContext({ request, targetModel, workspace, profile, directObservation, previousAttempt, immutableContract, requireDecomposition = false }) {
   return {
     schema_version: 1,
     immutable_request: request,
@@ -142,9 +252,19 @@ export function makePlannerContext({ request, targetModel, workspace, profile, d
     direct_observation: directObservation,
     previous_attempt: previousAttempt || null,
     immutable_contract: immutableContract || null,
-    output_shape: {
-      task_ir: { schema_version: 1, task_id: "id", objective: "string", task_kind: "supported kind", artifacts: [], nodes: [], acceptance_contract: "acceptance.json" },
-      acceptance_contract: { schema_version: 1, contract_id: "id", task_id: "same task id", mode: "rigorous or evidence", packs: [], checks: [], claims: [], completion: {} },
-    },
+    automatic_decomposition_policy: requireDecomposition ? {
+      required: true,
+      conditions: [
+        "at least two target_shard nodes",
+        "at least two target_shard nodes contribute transitively to final deliverables",
+        "when there is one deliverable, a deterministic node assembles it from independently produced intermediate artifacts",
+        "contributing target shards collectively consume at least two workspace source artifacts",
+        "every contributing target shard directly consumes at least one workspace source artifact",
+        "at least two workspace source artifacts are scoped to fewer than all contributing target shards",
+        "a shard prompt may mention only files, corpora, documents, and samples present in that shard's declared inputs",
+        "do not add target shards whose outputs are unused by every deliverable",
+      ],
+    } : { required: false },
+    schema_reference: schemaReference(targetModel),
   };
 }

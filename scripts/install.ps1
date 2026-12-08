@@ -111,7 +111,7 @@ try {
         foreach ($Name in @("crack.ps1", "crack.cmd", "crack-system.ps1", "crack-system.cmd", "crack-work.cmd", "crack-work.mjs", "crack-work-benchmark.cmd", "crack-work-benchmark.mjs", "crack-adaptive.cmd", "crack-adaptive.mjs", "crack-auto.cmd", "crack-auto.mjs", "crack-general.cmd", "crack-general.mjs", "semantic-shard-worker.mjs", "semantic-materializer.mjs")) {
             Invoke-WebRequest -UseBasicParsing -Uri "$RawBase/scripts/$Name" -OutFile (Join-Path $ScriptsDirectory $Name)
         }
-        foreach ($Name in @("common.mjs", "artifact-store.mjs", "dag-executor.mjs", "planner.mjs", "task-ir.mjs", "verifier-registry.mjs", "workspace.mjs")) {
+        foreach ($Name in @("common.mjs", "artifact-store.mjs", "dag-executor.mjs", "decomposition-policy.mjs", "planner.mjs", "task-ir.mjs", "verifier-registry.mjs", "workspace.mjs")) {
             Invoke-WebRequest -UseBasicParsing -Uri "$RawBase/scripts/general/$Name" -OutFile (Join-Path $GeneralDirectory $Name)
         }
         Invoke-WebRequest -UseBasicParsing -Uri "$RawBase/scripts/install-fluent-korean.mjs" -OutFile (Join-Path $ScriptsDirectory "install-fluent-korean.mjs")
@@ -132,7 +132,7 @@ try {
         }
         $InstalledGeneralDirectory = Join-Path $InstallDirectory "general"
         New-Item -ItemType Directory -Force -Path $InstalledGeneralDirectory | Out-Null
-        foreach ($Name in @("common.mjs", "artifact-store.mjs", "dag-executor.mjs", "planner.mjs", "task-ir.mjs", "verifier-registry.mjs", "workspace.mjs")) {
+        foreach ($Name in @("common.mjs", "artifact-store.mjs", "dag-executor.mjs", "decomposition-policy.mjs", "planner.mjs", "task-ir.mjs", "verifier-registry.mjs", "workspace.mjs")) {
             Copy-Item -LiteralPath (Join-Path $RepoRoot "scripts\general\$Name") -Destination (Join-Path $InstalledGeneralDirectory $Name) -Force
         }
         Write-Host "automation runtime installed without rebuilding a Claude binary"
@@ -172,7 +172,7 @@ try {
         }
         $InstalledGeneralDirectory = Join-Path $InstallDirectory "general"
         New-Item -ItemType Directory -Force -Path $InstalledGeneralDirectory | Out-Null
-        foreach ($Name in @("common.mjs", "artifact-store.mjs", "dag-executor.mjs", "planner.mjs", "task-ir.mjs", "verifier-registry.mjs", "workspace.mjs")) {
+        foreach ($Name in @("common.mjs", "artifact-store.mjs", "dag-executor.mjs", "decomposition-policy.mjs", "planner.mjs", "task-ir.mjs", "verifier-registry.mjs", "workspace.mjs")) {
             Copy-Item -LiteralPath (Join-Path $RepoRoot "scripts\general\$Name") -Destination (Join-Path $InstalledGeneralDirectory $Name) -Force
         }
 

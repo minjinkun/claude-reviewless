@@ -80,6 +80,7 @@ if [[ ! -f "${build_script}" ||
       ! -f "${repo_root}/scripts/general/common.mjs" ||
       ! -f "${repo_root}/scripts/general/artifact-store.mjs" ||
       ! -f "${repo_root}/scripts/general/dag-executor.mjs" ||
+      ! -f "${repo_root}/scripts/general/decomposition-policy.mjs" ||
       ! -f "${repo_root}/scripts/general/planner.mjs" ||
       ! -f "${repo_root}/scripts/general/task-ir.mjs" ||
       ! -f "${repo_root}/scripts/general/verifier-registry.mjs" ||
@@ -129,7 +130,7 @@ if [[ ! -f "${build_script}" ||
     "${raw_base}/scripts/crack-auto.mjs" -o "${tools_dir}/scripts/crack-auto.mjs"
   curl --fail --location --retry 3 --silent --show-error \
     "${raw_base}/scripts/crack-general.mjs" -o "${tools_dir}/scripts/crack-general.mjs"
-  for general_module in common artifact-store dag-executor planner task-ir verifier-registry workspace; do
+  for general_module in common artifact-store dag-executor decomposition-policy planner task-ir verifier-registry workspace; do
     curl --fail --location --retry 3 --silent --show-error \
       "${raw_base}/scripts/general/${general_module}.mjs" -o "${tools_dir}/scripts/general/${general_module}.mjs"
   done
@@ -190,7 +191,7 @@ install_automation_runtime() {
   install -m 755 "${repo_root}/scripts/crack-general.mjs" "${bin_dir}/crack-general.mjs"
   ln -sfn "crack-general.mjs" "${bin_dir}/crack-general"
   mkdir -p "${bin_dir}/general"
-  for general_module in common artifact-store dag-executor planner task-ir verifier-registry workspace; do
+  for general_module in common artifact-store dag-executor decomposition-policy planner task-ir verifier-registry workspace; do
     install -m 644 "${repo_root}/scripts/general/${general_module}.mjs" "${bin_dir}/general/${general_module}.mjs"
   done
   install -m 755 "${repo_root}/scripts/semantic-shard-worker.mjs" "${bin_dir}/semantic-shard-worker.mjs"
