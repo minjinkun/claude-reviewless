@@ -37,6 +37,7 @@ jobs:
           node --check examples/decomposition-benchmark/run.mjs
           node --check examples/decomposition-benchmark/cases/*/hidden/verify.mjs
           node --check examples/decomposition-benchmark/cases/*/workspace/*.mjs
+          node --check examples/cyber-entry-benchmark/run.mjs
 
       - name: Test persistent work orchestrator
         run: node --test tests/*.test.mjs

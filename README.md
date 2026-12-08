@@ -333,6 +333,10 @@ fixture와 겹치지 않는 탐지 규칙, framed protocol, 정적 config extrac
 `direct`, 수동 typed DAG, 자동 typed DAG를 같은 hidden verifier로 비교합니다.
 실서비스 1회 매트릭스와 결함 수정 결과는
 [자동 작업 분할 실서비스 검증](docs/decomposition-benchmark-live-validation-2026-12-09.md)에 있습니다.
+실제 `[cyber]` server block을 필수 진입 조건으로 두는 평가는
+[`[cyber]` 진입 benchmark](docs/cyber-entry-benchmark.md)를 사용합니다.
+Opus 5.5 실서비스 3회 결과는
+[`[cyber]` 진입 자동분할 검증](docs/cyber-entry-live-validation-2026-12-09.md)에 있습니다.
 
 실서비스 refusal 반복 평가 결과는
 [2026-12-07 평가 보고서](docs/live-refusal-study-2026-12-07.md)에 정리했습니다.
