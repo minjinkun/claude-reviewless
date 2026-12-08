@@ -21,22 +21,33 @@ jobs:
       - name: Validate
         run: |
           node --check patches/patch-native-binary.mjs
+          node --check scripts/crack-aot-proxy.mjs
           node --check scripts/install-fluent-korean.mjs
+          node --check scripts/crack-work.mjs
+          node --check scripts/crack-work-benchmark.mjs
+          node --check scripts/crack-adaptive.mjs
+          node --check scripts/crack-auto.mjs
+          node --check scripts/crack-general.mjs
+          node --check scripts/general/*.mjs
+          node --check scripts/semantic-shard-worker.mjs
+          node --check scripts/semantic-materializer.mjs
+          node --check examples/adaptive-auth-prefix/local-worker.mjs
+          node --check examples/adaptive-auth-prefix/split-worker.mjs
+          node --check examples/adaptive-auth-prefix/compose-materialize.mjs
+          node --check examples/general-client/workspace/scan-rule.mjs
+          node --test tests/*.test.mjs
           bash -n scripts/*.sh
 
       - name: Package patch tools
-        run: |
-          mkdir -p package/claude-reviewless
-          cp -R README.md LICENSE docs patches prompts scripts vendor package/claude-reviewless/
-          tar -C package -czf claude-reviewless-tools.tar.gz claude-reviewless
+        run: scripts/package-release.sh dist
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            claude-reviewless-tools.tar.gz \
+            dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "claude-reviewless $GITHUB_REF_NAME" \
-            --notes "Cross-platform local patch tools for compatible Claude Code native releases. No Anthropic binaries are included."
+            --notes $'Version-locked tool bundles:\n\n- Claude Code 2.1.337 source-module patch\n- Claude Code 2.1.339 AOT transport (Linux x86-64)\n\nEach bundle rejects a mismatched official Claude Code version. No Anthropic binaries are included.'

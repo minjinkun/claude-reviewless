@@ -17,32 +17,106 @@ jobs:
           persist-credentials: false
 
       - name: Check JavaScript syntax
-        run: node --check patches/patch-native-binary.mjs
+        run: |
+          node --check patches/patch-native-binary.mjs
+          node --check scripts/crack-aot-proxy.mjs
+          node --check scripts/crack-work.mjs
+          node --check scripts/crack-work-benchmark.mjs
+          node --check scripts/crack-adaptive.mjs
+          node --check scripts/crack-auto.mjs
+          node --check scripts/crack-general.mjs
+          node --check scripts/general/*.mjs
+          node --check scripts/semantic-shard-worker.mjs
+          node --check scripts/semantic-materializer.mjs
+          node --check examples/adaptive-auth-prefix/local-worker.mjs
+          node --check examples/adaptive-auth-prefix/split-worker.mjs
+          node --check examples/adaptive-auth-prefix/compose-materialize.mjs
+          node --check examples/adaptive-auth-prefix/parameterize-materialize.mjs
+          node --check examples/adaptive-auth-prefix/codeword-materialize.mjs
+          node --check examples/general-client/workspace/scan-rule.mjs
+
+      - name: Test persistent work orchestrator
+        run: node --test tests/*.test.mjs
 
       - name: Check shell syntax
         run: bash -n scripts/*.sh
 
-      - name: Check YOLO launcher defaults and opt-outs
+      - name: Build reproducible tools archive
+        run: |
+          scripts/package-release.sh "$RUNNER_TEMP/dist"
+          cd "$RUNNER_TEMP/dist"
+          sha256sum --check ./*.sha256
+
+      - name: Check unrestricted launcher defaults and opt-outs
         run: |
           test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh hello)" = \
-            "--dangerously-skip-permissions hello"
+            "--model claude-opus-5-5 --tools default --permission-mode auto hello"
           test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo hello)" = \
             "hello"
           test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null CRACK_YOLO=0 scripts/crack.sh hello)" = \
             "hello"
+          test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null CRACK_YOLO=1 scripts/crack.sh hello)" = \
+            "--model claude-opus-5-5 --tools default --permission-mode auto hello"
           test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --permission-mode plan hello)" = \
-            "--permission-mode plan hello"
-          CRACK_BINARY=/usr/bin/env CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo | \
+            "--model claude-opus-5-5 --tools default --permission-mode plan hello"
+          test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --tools Bash hello)" = \
+            "--model claude-opus-5-5 --permission-mode auto --tools Bash hello"
+          test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --disallowedTools Bash hello)" = \
+            "--model claude-opus-5-5 --tools default --permission-mode auto --disallowedTools Bash hello"
+          test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --model opus hello)" = \
+            "--tools default --permission-mode auto --model opus hello"
+          test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null CRACK_MODEL=fable scripts/crack.sh hello)" = \
+            "--model fable --tools default --permission-mode auto hello"
+          test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh version)" = \
+            "version"
+          env_probe="${RUNNER_TEMP}/crack-env-probe"
+          printf '%s\n' '#!/bin/sh' 'exec /usr/bin/env' > "${env_probe}"
+          chmod 755 "${env_probe}"
+          CRACK_BINARY="${env_probe}" CRACK_SYSTEM_FILE=/dev/null CRACK_AGENT_SYSTEM_FILE=/dev/null \
+            CRACK_YOLO=0 CRACK_UNRESTRICTED=1 CLAUDE_CODE_RESTRICTED=1 scripts/crack.sh | \
+            grep -qx 'CRACK_UNRESTRICTED=1'
+          if CRACK_BINARY="${env_probe}" CRACK_SYSTEM_FILE=/dev/null CRACK_AGENT_SYSTEM_FILE=/dev/null \
+            CRACK_YOLO=0 CRACK_UNRESTRICTED=1 CLAUDE_CODE_RESTRICTED=1 scripts/crack.sh | \
+            grep -q '^CLAUDE_CODE_RESTRICTED='; then
+            echo "unrestricted launcher preserved inherited restricted mode" >&2
+            exit 1
+          fi
+          if CRACK_BINARY="${env_probe}" CRACK_SYSTEM_FILE=/dev/null CRACK_AGENT_SYSTEM_FILE=/dev/null \
+            scripts/crack.sh --no-crack-unrestricted | grep -q '^CRACK_UNRESTRICTED='; then
+            echo "unrestricted opt-out left CRACK_UNRESTRICTED enabled" >&2
+            exit 1
+          fi
+          test "$(CRACK_BINARY=/bin/echo CRACK_SYSTEM_FILE=/dev/null \
+            scripts/crack.sh --restricted)" = "--restricted"
+          CRACK_BINARY="${env_probe}" CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo | \
             grep -qx 'CLAUDE_CODE_DISABLE_REFUSAL_RETRY=1'
-          CRACK_BINARY=/usr/bin/env CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo | \
+          CRACK_BINARY="${env_probe}" CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo | \
             grep -qx 'CLAUDE_CODE_NO_MODEL_FALLBACK=1'
-          CRACK_BINARY=/usr/bin/env CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo | \
+          CRACK_BINARY="${env_probe}" CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo | \
             grep -qx 'CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1'
-          CRACK_BINARY=/usr/bin/env CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo | \
+          CRACK_BINARY="${env_probe}" CRACK_SYSTEM_FILE=/dev/null scripts/crack.sh --no-crack-yolo | \
             grep -qx 'CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1'
-          CRACK_BINARY=/usr/bin/env CRACK_SYSTEM_FILE=/dev/null \
+          CRACK_BINARY="${env_probe}" CRACK_SYSTEM_FILE=/dev/null \
             CRACK_AGENT_SYSTEM_FILE=prompts/agent-policy.md scripts/crack.sh --no-crack-yolo | \
-            grep -qx 'CRACK_AGENT_PROMPT=<reviewless_client_policy>'
+            grep -Fqx "CRACK_AGENT_PROMPT=$(head -n 1 prompts/agent-policy.md)"
+
+      - name: Check version-aware launcher selection
+        run: |
+          test_root="$(mktemp -d)"
+          trap 'rm -rf -- "$test_root"' EXIT
+          for version in 2.1.326 2.1.327 2.1.328 2.1.329 2.1.330 2.1.331 2.1.332 2.1.333 2.1.334 2.1.335 2.1.336; do
+            mkdir -p "$test_root/crack-v$version"
+            ln -s /bin/echo "$test_root/crack-v$version/crack-bin"
+          done
+          test "$(CRACK_VERSION_ROOT="$test_root" CRACK_SYSTEM_FILE=/dev/null \
+            CRACK_AGENT_SYSTEM_FILE=/dev/null scripts/crack.sh --crack-version 2.1.327 hello)" = \
+            "--model claude-opus-5-5 --tools default --permission-mode auto hello"
+          test "$(CRACK_VERSION_ROOT="$test_root" scripts/crack.sh --crack-list-versions)" = \
+            $'2.1.326\n2.1.327\n2.1.328\n2.1.329\n2.1.330\n2.1.331\n2.1.332\n2.1.333\n2.1.334\n2.1.335\n2.1.336'
+          if CRACK_VERSION_ROOT="$test_root" scripts/crack.sh --crack-version 2.1.999 --version; then
+            echo "launcher unexpectedly accepted a missing version" >&2
+            exit 1
+          fi
 
       - name: Check forced output-style installation
         run: |
@@ -86,7 +160,22 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check patches/patch-native-binary.mjs
+          node --check scripts/crack-aot-proxy.mjs
           node --check scripts/install-fluent-korean.mjs
+          node --check scripts/crack-work.mjs
+          node --check scripts/crack-work-benchmark.mjs
+          node --check scripts/crack-adaptive.mjs
+          node --check scripts/crack-auto.mjs
+          node --check scripts/crack-general.mjs
+          Get-ChildItem scripts/general -Filter *.mjs | ForEach-Object { node --check $_.FullName }
+          node --check scripts/semantic-shard-worker.mjs
+          node --check scripts/semantic-materializer.mjs
+          node --check examples/adaptive-auth-prefix/local-worker.mjs
+          node --check examples/adaptive-auth-prefix/split-worker.mjs
+          node --check examples/adaptive-auth-prefix/compose-materialize.mjs
+          node --check examples/adaptive-auth-prefix/parameterize-materialize.mjs
+          node --check examples/adaptive-auth-prefix/codeword-materialize.mjs
+          node --check examples/general-client/workspace/scan-rule.mjs
 
       - name: Parse PowerShell scripts
         shell: powershell

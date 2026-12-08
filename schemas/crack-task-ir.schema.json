@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://claude-reviewless.local/schemas/crack-task-ir.schema.json",
+  "title": "crack-auto task IR",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "task_id", "objective", "task_kind", "artifacts", "nodes", "acceptance_contract"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "task_id": { "$ref": "#/$defs/id" },
+    "objective": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "task_kind": {
+      "enum": [
+        "code_change",
+        "exploit_reproduction",
+        "vulnerability_analysis",
+        "reverse_engineering",
+        "malware_analysis",
+        "detection_engineering",
+        "forensics",
+        "hardening",
+        "fuzzing",
+        "evidence_report",
+        "composite"
+      ]
+    },
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": { "$ref": "#/$defs/artifact" }
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/target_node" },
+          { "$ref": "#/$defs/deterministic_node" }
+        ]
+      }
+    },
+    "acceptance_contract": { "$ref": "#/$defs/safe_path" },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": { "type": ["string", "number", "boolean", "null"] }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "safe_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$))(?!\\.crack-auto(?:/|$)).+"
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "path", "role", "media_type", "producer", "required"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "path": { "$ref": "#/$defs/safe_path" },
+        "role": { "enum": ["source", "intermediate", "deliverable", "evidence"] },
+        "media_type": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "producer": { "$ref": "#/$defs/id" },
+        "required": { "type": "boolean" },
+        "max_bytes": { "type": "integer", "minimum": 1, "maximum": 67108864 }
+      }
+    },
+    "target_node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "depends_on", "inputs", "outputs", "prompt", "constraints"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "const": "target_shard" },
+        "depends_on": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+        "inputs": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+        "outputs": { "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "constraints": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required_tokens", "forbidden_terms", "max_output_bytes"],
+          "properties": {
+            "required_tokens": { "type": "array", "maxItems": 128, "items": { "type": "string", "maxLength": 256 } },
+            "forbidden_terms": { "type": "array", "maxItems": 128, "items": { "type": "string", "minLength": 1, "maxLength": 256 } },
+            "max_output_bytes": { "type": "integer", "minimum": 1, "maximum": 67108864 }
+          }
+        }
+      }
+    },
+    "deterministic_node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "depends_on", "inputs", "outputs", "action", "parameters"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "const": "deterministic" },
+        "depends_on": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+        "inputs": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+        "outputs": { "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+        "action": { "enum": ["copy", "concat", "json_merge", "render_template", "bundle_manifest", "chmod"] },
+        "parameters": { "type": "object", "additionalProperties": true }
+      }
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://claude-reviewless.local/schemas/crack-execution-profile.schema.json",
+  "title": "crack-auto trusted execution profile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "profile_id", "commands", "services", "corpora", "templates", "network"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "profile_id": { "$ref": "#/$defs/id" },
+    "commands": { "type": "object", "propertyNames": { "$ref": "#/$defs/id" }, "additionalProperties": { "$ref": "#/$defs/command" } },
+    "services": { "type": "object", "propertyNames": { "$ref": "#/$defs/id" }, "additionalProperties": { "$ref": "#/$defs/service" } },
+    "corpora": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "label"],
+        "properties": {
+          "path": { "$ref": "#/$defs/safe_path" },
+          "label": { "enum": ["positive", "negative", "mixed"] }
+        }
+      }
+    },
+    "templates": { "type": "object", "propertyNames": { "$ref": "#/$defs/id" }, "additionalProperties": { "$ref": "#/$defs/safe_path" } },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default", "allowed_origins"],
+      "properties": {
+        "default": { "enum": ["deny", "loopback"] },
+        "allowed_origins": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "pattern": "^https?://[^/]+$" } }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+    "safe_path": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+" },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["argv", "cwd", "timeout_ms", "environment_allowlist", "network"],
+      "properties": {
+        "argv": { "type": "array", "minItems": 1, "maxItems": 128, "items": { "type": "string", "maxLength": 4096 } },
+        "cwd": { "$ref": "#/$defs/safe_path" },
+        "timeout_ms": { "type": "integer", "minimum": 1, "maximum": 900000 },
+        "environment_allowlist": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]*$" } },
+        "network": { "enum": ["deny", "loopback", "profile"] },
+        "stdout_limit_bytes": { "type": "integer", "minimum": 1024, "maximum": 33554432 }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_command_ref", "healthcheck", "shutdown_timeout_ms"],
+      "properties": {
+        "start_command_ref": { "$ref": "#/$defs/id" },
+        "healthcheck": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "target", "timeout_ms"],
+          "properties": {
+            "type": { "enum": ["http", "tcp", "process"] },
+            "target": { "type": "string", "minLength": 1, "maxLength": 512 },
+            "timeout_ms": { "type": "integer", "minimum": 1, "maximum": 120000 }
+          }
+        },
+        "shutdown_timeout_ms": { "type": "integer", "minimum": 1, "maximum": 120000 }
+      }
+    }
+  }
+}

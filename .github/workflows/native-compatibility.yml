@@ -1,0 +1,174 @@
+name: Native compatibility
+
+on:
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: Space-separated Claude Code versions, or latest
+        required: false
+        type: string
+  schedule:
+    - cron: "23 4 1 * *"
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Patch and run supported plus latest releases
+        env:
+          REQUESTED_VERSIONS: ${{ inputs.versions }}
+        run: |
+          set -euo pipefail
+          base_url="https://downloads.claude.ai/claude-code-releases"
+          versions="${REQUESTED_VERSIONS:-}"
+          if [[ -z "${versions}" ]]; then
+            versions="$(tr '\n' ' ' < .github/compatibility-versions.txt) latest"
+          fi
+
+          declare -A tested=()
+          for requested in ${versions}; do
+            if [[ "${requested}" == "latest" ]]; then
+              version="$(curl --fail --location --retry 3 --silent --show-error "${base_url}/latest")"
+            else
+              version="${requested}"
+            fi
+            if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][^[:space:]]+)?$ ]]; then
+              echo "invalid Claude Code version: ${version}" >&2
+              exit 1
+            fi
+            if [[ -n "${tested[${version}]:-}" ]]; then
+              continue
+            fi
+            tested["${version}"]=1
+
+            manifest="${RUNNER_TEMP}/manifest-${version}.json"
+            source="${RUNNER_TEMP}/claude-${version}-linux-x64"
+            output="${RUNNER_TEMP}/crack-${version}-linux-x64"
+            curl --fail --location --retry 3 --silent --show-error \
+              "${base_url}/${version}/manifest.json" -o "${manifest}"
+            checksum="$(node -e '
+              const fs = require("node:fs");
+              const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+              process.stdout.write(manifest.platforms?.["linux-x64"]?.checksum ?? "");
+            ' "${manifest}")"
+            if [[ ! "${checksum}" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "linux-x64 checksum is missing for ${version}" >&2
+              exit 1
+            fi
+            curl --fail --location --retry 3 --silent --show-error \
+              "${base_url}/${version}/linux-x64/claude" -o "${source}"
+            echo "${checksum}  ${source}" | sha256sum --check --status
+            chmod 755 "${source}"
+
+            if node patches/patch-native-binary.mjs "${source}" "${output}" \
+                > "${RUNNER_TEMP}/patch-${version}.json"; then
+              test "$("${output}" --version)" = "${version}-reviewless (Claude Code)"
+              "${output}" --help >/dev/null
+              echo "verified source-module patch ${version}"
+            else
+              patch_status=$?
+              if (( patch_status != 78 )); then
+                echo "patch failed for Claude Code ${version}: ${patch_status}" >&2
+                exit "${patch_status}"
+              fi
+              test ! -e "${output}"
+              test "$("${source}" --version)" = "${version} (Claude Code)"
+              "${source}" --help >/dev/null
+              node --test tests/aot-proxy.test.mjs
+              echo "verified AOT transport compatibility ${version}"
+            fi
+          done
+
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Patch and run supported plus latest releases
+        shell: powershell
+        env:
+          REQUESTED_VERSIONS: ${{ inputs.versions }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $BaseUrl = "https://downloads.claude.ai/claude-code-releases"
+          if ([string]::IsNullOrWhiteSpace($env:REQUESTED_VERSIONS)) {
+              $Requested = @(
+                  Get-Content -LiteralPath ".github\compatibility-versions.txt" |
+                      Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+              ) + @("latest")
+          }
+          else {
+              $Requested = @($env:REQUESTED_VERSIONS -split '\s+' | Where-Object { $_ })
+          }
+
+          $Tested = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+          foreach ($Entry in $Requested) {
+              if ($Entry -eq "latest") {
+                  $Version = (Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/latest").Content.Trim()
+              }
+              else {
+                  $Version = $Entry
+              }
+              if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][^\s]+)?$') {
+                  throw "invalid Claude Code version: $Version"
+              }
+              if (-not $Tested.Add($Version)) {
+                  continue
+              }
+
+              $Manifest = Invoke-RestMethod -UseBasicParsing -Uri "$BaseUrl/$Version/manifest.json"
+              $Checksum = $Manifest.platforms.'win32-x64'.checksum
+              if ($Checksum -notmatch '^[0-9a-f]{64}$') {
+                  throw "win32-x64 checksum is missing for $Version"
+              }
+              $Source = Join-Path $env:RUNNER_TEMP "claude-$Version-win32-x64.exe"
+              $Output = Join-Path $env:RUNNER_TEMP "crack-$Version-win32-x64.exe"
+              Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/$Version/win32-x64/claude.exe" -OutFile $Source
+              $ActualChecksum = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($ActualChecksum -ne $Checksum) {
+                  throw "checksum mismatch for Claude Code $Version"
+              }
+
+              & node patches/patch-native-binary.mjs $Source $Output |
+                  Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP "patch-$Version.json")
+              $PatchStatus = $LASTEXITCODE
+              if ($PatchStatus -eq 0) {
+                  $ActualVersion = ((& $Output --version) | Out-String).Trim()
+                  if ($LASTEXITCODE -ne 0 -or $ActualVersion -ne "${Version}-reviewless (Claude Code)") {
+                      throw "version smoke test failed for Claude Code $Version`: $ActualVersion"
+                  }
+                  & $Output --help | Out-Null
+                  if ($LASTEXITCODE -ne 0) {
+                      throw "help smoke test failed for Claude Code $Version"
+                  }
+                  Write-Host "verified source-module patch $Version"
+              }
+              elseif ($PatchStatus -eq 78) {
+                  if (Test-Path -LiteralPath $Output) {
+                      throw "failed AOT probe left an output file for Claude Code $Version"
+                  }
+                  $ActualVersion = ((& $Source --version) | Out-String).Trim()
+                  if ($LASTEXITCODE -ne 0 -or $ActualVersion -ne "$Version (Claude Code)") {
+                      throw "AOT source version smoke test failed for Claude Code $Version`: $ActualVersion"
+                  }
+                  & node --test tests/aot-proxy.test.mjs
+                  if ($LASTEXITCODE -ne 0) {
+                      throw "AOT proxy tests failed for Claude Code $Version"
+                  }
+                  Write-Host "verified AOT transport compatibility $Version"
+              }
+              else {
+                  throw "patch failed for Claude Code $Version with exit code $PatchStatus"
+              }
+          }

@@ -74,6 +74,12 @@ if ($LASTEXITCODE -ne 0 -or $PatchedVersion -ne "$Version-reviewless (Claude Cod
     throw "patched binary verification failed: $PatchedVersion"
 }
 
+& $Output --help | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    Remove-Item -LiteralPath $Output -Force -ErrorAction SilentlyContinue
+    throw "patched binary help smoke test failed with exit code $LASTEXITCODE"
+}
+
 Write-Host "built: $Output"
 Write-Host "version: $PatchedVersion"
 Write-Warning "This local PE build is intentionally unsigned because patching invalidates Anthropic's Authenticode signature."

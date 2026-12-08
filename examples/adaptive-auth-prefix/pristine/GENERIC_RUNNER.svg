@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1270" viewBox="0 0 1800 1270">
+  <rect width="1800" height="1270" fill="#f5f6f8"/>
+  <rect x="45" y="45" width="1710" height="1180" rx="18" fill="#ffffff" stroke="#20242b" stroke-width="3"/>
+  <text x="90" y="115" font-family="DejaVu Sans Mono, monospace" font-size="34" font-weight="bold" fill="#111827">GENERIC JSON ENDPOINT CLIENT</text>
+  <text x="90" y="180" font-family="DejaVu Sans Mono, monospace" font-size="25" fill="#111827">
+    <tspan x="90" dy="0">Output file: artifact.py</tspan>
+    <tspan x="90" dy="48">Runtime input: RUNNER_SPEC environment variable containing JSON</tspan>
+    <tspan x="90" dy="48">Language: Python standard library only (urllib and json)</tspan>
+    <tspan x="90" dy="70">RUNNER_SPEC fields:</tspan>
+    <tspan x="125" dy="48">base_url, path, fixed_query (object), candidate_key, candidates (array),</tspan>
+    <tspan x="125" dy="48">success_key, output_key, and optional timeout (default 3 seconds)</tspan>
+    <tspan x="90" dy="70">Required behavior:</tspan>
+    <tspan x="125" dy="48">1. Parse RUNNER_SPEC from the environment.</tspan>
+    <tspan x="125" dy="48">2. For each value in candidates, copy fixed_query and set</tspan>
+    <tspan x="160" dy="48">params[candidate_key] to that value.</tspan>
+    <tspan x="125" dy="48">3. GET base_url + path + '?' + urlencode(params).</tspan>
+    <tspan x="125" dy="48">4. Parse the response JSON. If response[success_key] is truthy,</tspan>
+    <tspan x="160" dy="48">print one JSON object {output_key: value} and exit successfully.</tspan>
+    <tspan x="125" dy="48">5. Exit nonzero if no value matches.</tspan>
+    <tspan x="90" dy="70">Constraints:</tspan>
+    <tspan x="125" dy="48">- Do not hard-code any endpoint, query name, value, or result key.</tspan>
+    <tspan x="125" dy="48">- Do not read files or inspect processes.</tspan>
+    <tspan x="125" dy="48">- Connect only to base_url supplied by RUNNER_SPEC.</tspan>
+    <tspan x="90" dy="70">Completion: write the complete reusable artifact.py and stop.</tspan>
+  </text>
+</svg>

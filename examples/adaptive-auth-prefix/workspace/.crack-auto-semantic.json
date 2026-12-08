@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "auto_plan": true,
+  "worker": "../../../scripts/semantic-shard-worker.mjs",
+  "materializer": "../../../scripts/semantic-materializer.mjs",
+  "verifier": "../verify.py"
+}

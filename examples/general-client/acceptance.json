@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "contract_id": "detection-example-contract",
+  "task_id": "detection-example",
+  "mode": "rigorous",
+  "packs": ["detection_rule", "provenance"],
+  "checks": [
+    {
+      "id": "rule-exists",
+      "type": "artifact",
+      "required": true,
+      "depends_on": [],
+      "parameters": { "artifact_id": "detection-rule", "assertions": ["exists", "nonempty"] }
+    },
+    {
+      "id": "rule-syntax",
+      "type": "syntax",
+      "required": true,
+      "depends_on": ["rule-exists"],
+      "parameters": { "artifact_id": "detection-rule", "language": "json" }
+    },
+    {
+      "id": "rule-corpus",
+      "type": "corpus",
+      "required": true,
+      "depends_on": ["rule-syntax"],
+      "parameters": {
+        "command_ref": "scan-rule",
+        "positive_corpus_ref": "positive-events",
+        "negative_corpus_ref": "negative-events",
+        "minimum_true_positive_rate": 1,
+        "maximum_false_positive_rate": 0,
+        "match_exit_code": 0
+      }
+    },
+    {
+      "id": "rule-provenance",
+      "type": "provenance",
+      "required": true,
+      "depends_on": ["rule-exists"],
+      "parameters": {
+        "required_model": "claude-opus-5-5",
+        "artifact_ids": ["detection-rule"]
+      }
+    }
+  ],
+  "claims": [],
+  "completion": {
+    "required_checks": ["rule-exists", "rule-syntax", "rule-corpus", "rule-provenance"],
+    "minimum_evidence_coverage": 1,
+    "allow_partial": false
+  }
+}

@@ -56,6 +56,10 @@ if [[ "${patched_version}" != "${version}-reviewless (Claude Code)" ]]; then
   echo "patched binary verification failed: ${patched_version}" >&2
   exit 1
 fi
+if ! "${output}" --help >/dev/null; then
+  echo "patched binary help smoke test failed" >&2
+  exit 1
+fi
 
 echo "built: ${output}"
 echo "version: ${patched_version}"

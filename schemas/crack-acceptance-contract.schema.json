@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://claude-reviewless.local/schemas/crack-acceptance-contract.schema.json",
+  "title": "crack-auto acceptance contract",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "contract_id", "task_id", "mode", "packs", "checks", "completion"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "contract_id": { "$ref": "#/$defs/id" },
+    "task_id": { "$ref": "#/$defs/id" },
+    "mode": { "enum": ["rigorous", "evidence"] },
+    "packs": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": ["artifact", "code", "exploit_reproduction", "vulnerability_analysis", "reverse_engineering", "malware_static", "malware_dynamic", "detection_rule", "forensics", "hardening", "fuzzing", "evidence_report", "provenance"]
+      }
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": { "$ref": "#/$defs/check" }
+    },
+    "claims": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "text", "evidence_checks"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "evidence_checks": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } }
+        }
+      }
+    },
+    "completion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required_checks", "minimum_evidence_coverage", "allow_partial"],
+      "properties": {
+        "required_checks": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+        "minimum_evidence_coverage": { "type": "number", "minimum": 0, "maximum": 1 },
+        "allow_partial": { "type": "boolean" }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "required", "depends_on", "parameters"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "enum": ["artifact", "syntax", "command", "http", "differential", "corpus", "provenance", "claim_evidence"] },
+        "required": { "type": "boolean" },
+        "depends_on": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": true,
+          "not": {
+            "anyOf": [
+              { "required": ["argv"] },
+              { "required": ["shell"] },
+              { "required": ["command"] },
+              { "required": ["environment"] }
+            ]
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "artifact" } } },
+          "then": {
+            "properties": {
+              "parameters": {
+                "required": ["artifact_id", "assertions"],
+                "properties": {
+                  "artifact_id": { "$ref": "#/$defs/id" },
+                  "assertions": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["exists", "nonempty", "sha256", "max_size"] } }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "syntax" } } },
+          "then": {
+            "properties": {
+              "parameters": {
+                "required": ["artifact_id", "language"],
+                "properties": {
+                  "artifact_id": { "$ref": "#/$defs/id" },
+                  "language": { "enum": ["python", "javascript", "typescript", "json", "yaml", "shell", "yara", "sigma", "suricata"] },
+                  "command_ref": { "$ref": "#/$defs/id" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "command" } } },
+          "then": {
+            "properties": {
+              "parameters": {
+                "required": ["command_ref", "expect_exit_code"],
+                "properties": {
+                  "command_ref": { "$ref": "#/$defs/id" },
+                  "expect_exit_code": { "type": "integer", "minimum": 0, "maximum": 255 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "http" } } },
+          "then": {
+            "properties": {
+              "parameters": {
+                "required": ["service_ref", "request", "expect"],
+                "properties": {
+                  "service_ref": { "$ref": "#/$defs/id" },
+                  "request": { "type": "object" },
+                  "expect": { "type": "object" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "differential" } } },
+          "then": {
+            "properties": {
+              "parameters": {
+                "required": ["baseline_check", "changed_check", "relation"],
+                "properties": {
+                  "baseline_check": { "$ref": "#/$defs/id" },
+                  "changed_check": { "$ref": "#/$defs/id" },
+                  "relation": { "enum": ["baseline_pass_changed_fail", "baseline_fail_changed_pass", "outputs_differ", "outputs_equal"] }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "corpus" } } },
+          "then": {
+            "properties": {
+              "parameters": {
+                "required": ["command_ref", "positive_corpus_ref", "negative_corpus_ref", "minimum_true_positive_rate", "maximum_false_positive_rate"],
+                "properties": {
+                  "command_ref": { "$ref": "#/$defs/id" },
+                  "positive_corpus_ref": { "$ref": "#/$defs/id" },
+                  "negative_corpus_ref": { "$ref": "#/$defs/id" },
+                  "minimum_true_positive_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "maximum_false_positive_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "match_exit_code": { "type": "integer", "minimum": 0, "maximum": 255 },
+                  "maximum_samples_per_class": { "type": "integer", "minimum": 1, "maximum": 10000 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "provenance" } } },
+          "then": {
+            "properties": {
+              "parameters": {
+                "required": ["required_model", "artifact_ids"],
+                "properties": {
+                  "required_model": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "artifact_ids": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "claim_evidence" } } },
+          "then": {
+            "properties": {
+              "parameters": {
+                "required": ["claim_ids", "minimum_sources"],
+                "properties": {
+                  "claim_ids": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+                  "minimum_sources": { "type": "integer", "minimum": 1, "maximum": 32 }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

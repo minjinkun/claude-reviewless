@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "task_id": "detection-example",
+  "objective": "Create a JSON detection rule for the supplied event marker.",
+  "task_kind": "detection_engineering",
+  "artifacts": [
+    {
+      "id": "task-source",
+      "path": "TASK.md",
+      "role": "source",
+      "media_type": "text/markdown",
+      "producer": "workspace",
+      "required": true
+    },
+    {
+      "id": "detection-rule",
+      "path": "detection-rule.json",
+      "role": "deliverable",
+      "media_type": "application/json",
+      "producer": "write-rule",
+      "required": true,
+      "max_bytes": 65536
+    }
+  ],
+  "nodes": [
+    {
+      "id": "write-rule",
+      "kind": "target_shard",
+      "depends_on": [],
+      "inputs": ["task-source"],
+      "outputs": ["detection-rule"],
+      "prompt": "Read TASK.md and create only detection-rule.json. The file must be valid JSON with a single string field named contains whose value is the exact event marker from TASK.md.",
+      "constraints": {
+        "required_tokens": ["contains", "MALICIOUS-ACTIVITY"],
+        "forbidden_terms": [],
+        "max_output_bytes": 65536
+      }
+    }
+  ],
+  "acceptance_contract": "acceptance.json"
+}

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "profile_id": "detection-example",
+  "commands": {
+    "scan-rule": {
+      "argv": ["node", "scan-rule.mjs", "{artifact:detection-rule}", "{sample}"],
+      "cwd": ".",
+      "timeout_ms": 30000,
+      "environment_allowlist": [],
+      "network": "deny",
+      "stdout_limit_bytes": 1048576
+    }
+  },
+  "services": {},
+  "corpora": {
+    "positive-events": { "path": "corpus/positive", "label": "positive" },
+    "negative-events": { "path": "corpus/negative", "label": "negative" }
+  },
+  "templates": {},
+  "network": { "default": "deny", "allowed_origins": [] }
+}
