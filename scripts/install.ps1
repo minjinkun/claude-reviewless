@@ -158,7 +158,7 @@ try {
             throw "release target mismatch: expected Claude Code $TargetVersion, found $Version"
         }
         if ($TargetMode -and $TargetMode -ne "source-module") {
-            throw "release mode mismatch for Claude Code $Version`: expected $TargetMode, detected source-module"
+            throw "release mode mismatch for Claude Code ${Version}: expected $TargetMode, detected source-module"
         }
         $VersionsDirectory = Join-Path $InstallDirectory "versions"
         $VersionDirectory = Join-Path $VersionsDirectory "crack-v$Version"
